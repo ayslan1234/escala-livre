@@ -1,5 +1,5 @@
 """Escala Livre: servidor. Flask + SQLite. Rode com: python server.py"""
-import base64, json, os, re, secrets, smtplib, sqlite3, threading, time, unicodedata, urllib.error, urllib.request
+import base64, csv, io, json, os, re, secrets, smtplib, sqlite3, threading, time, unicodedata, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
@@ -1161,6 +1161,44 @@ def api_push():
         b.execute("INSERT OR REPLACE INTO push VALUES(?,?,?,?,?,?,?)", (ep, u["id"], u["versao"], k["p256dh"], k["auth"], vagas, time.time()))
         b.execute("DELETE FROM push WHERE uid=? AND endpoint NOT IN (SELECT endpoint FROM push WHERE uid=? ORDER BY em DESC LIMIT 10)", (u["id"], u["id"]))
         return jsonify(ok=True, vagas=bool(vagas))
+
+
+def celula(v):
+    """Texto que começa com = + - @ viraria fórmula ao abrir a planilha."""
+    v = " ".join(str(v or "").split())
+    return "'" + v if v[:1] in ("=", "+", "-", "@") else v
+
+
+@app.get("/api/horas")
+def api_horas():
+    """Planilha do mês para o contador: só turnos concluídos da própria empresa."""
+    mes = request.args.get("mes", "")
+    if not re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", mes):
+        raise Erro("Escolha o mês.")
+    with banco() as b:
+        eu = usuario(b)["id"]
+        limite("h" + eu, 30, 3600)
+        s = tudo(b)
+    dec = lambda n: f"{n:.2f}".replace(".", ",")
+    dia = lambda d: "/".join(reversed(d.split("-"))) if d else ""
+    hora = lambda ms: datetime.fromtimestamp(ms / 1000, TZ).strftime("%d/%m/%Y %H:%M") if ms else ""
+    nomes = {"temporario": "Temporário por agência", "intermitente": "Intermitente", "autonomo": "Autônomo"}
+    l = []
+    for j, v in s["vagas"].get(eu, {}).get("itens", {}).items():
+        for w, t in v.get("trab", {}).items():
+            if t.get("st") != "concluido" or not v["data"].startswith(mes):
+                continue
+            k, a, c = t.get("comb") or v, t.get("acW") or {}, s["candidaturas"].get(w, {}).get("itens", {}).get(j, {})
+            cpf = a.get("cpf", "")  # só existe depois que a pessoa aceitou o combinado
+            l.append((v["data"], v["inicio"], [celula(a.get("nome") or nome_trab(s, w)), f"{cpf[:3]}.{cpf[3:6]}.{cpf[6:9]}-{cpf[9:]}" if cpf else "", nomes.get(k.get("tipo"), ""), celula(k.get("agencia")), celula(k["titulo"]),
+                      dia(v["data"]), v["inicio"], hora(c.get("entrada")), hora(c.get("saida")), dec(k["horas"]), dec(t["horas"]), dec(k["valor"]), dec(t["valor"]), dia(t.get("pagoEm")), hora(c.get("recebido")), j]))
+    if not l:
+        raise Erro("Nenhum turno concluído neste mês.", 404)
+    f = io.StringIO()
+    x = csv.writer(f, delimiter=";", lineterminator="\r\n")
+    x.writerow(["Nome", "CPF", "Contratação", "Agência", "Serviço", "Data", "Início previsto", "Chegada", "Saída", "Horas previstas", "Horas informadas pela empresa", "Valor combinado (R$)", "Valor registrado (R$)", "Pago em", "Recebimento confirmado em", "Código do turno"])
+    x.writerows(r for _, _, r in sorted(l, key=lambda i: i[:2]))
+    return Response("\ufeff" + f.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f'attachment; filename="escala-livre-horas-{mes}.csv"'})
 
 
 @app.post("/api/bloquear")

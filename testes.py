@@ -195,6 +195,48 @@ class Horario(Base):
         self.assertEqual(self.aprova(cedo, self.ana).status_code, 200)
 
 
+class Horas(Base):
+    def conclui(self, j, p, **m):
+        self.emp.salva("vagas", j, {"trab": {p.id: {"st": "aprovado"}}})
+        p.salva("candidaturas", j, {"aceite": 1})
+        for k in ("entrada", "saida"):
+            p.salva("candidaturas", j, {k: 1})
+        self.emp.salva("vagas", j, {"trab": {p.id: {"st": "concluido", "horas": 5.5, "valor": 110, "nota": 5, "habs": []} | m}})
+
+    def baixa(self, p, mes=None):
+        return p.c.get("/api/horas?mes=" + (mes or server.hoje()[:7]))
+
+    def test_planilha_da_empresa(self):
+        import csv, io
+        self.cand(self.ana)
+        self.conclui(self.j, self.ana)
+        r = self.baixa(self.emp)
+        self.assertEqual((r.status_code, r.mimetype), (200, "text/csv"))
+        self.assertIn("attachment", r.headers["Content-Disposition"])
+        self.assertTrue(r.data.startswith(b"\xef\xbb\xbf"))
+        l = list(csv.DictReader(io.StringIO(r.data.decode("utf-8-sig")), delimiter=";"))
+        self.assertEqual(len(l), 1)
+        x = l[0]
+        self.assertEqual((x["Nome"], x["Horas previstas"], x["Horas informadas pela empresa"], x["Valor combinado (R$)"], x["Valor registrado (R$)"], x["Pago em"]), ("Ana", "5,00", "5,50", "100,00", "110,00", ""))
+        self.assertRegex(x["CPF"], r"^\d{3}\.\d{3}\.\d{3}-\d\d$")
+        self.assertTrue(x["Chegada"] and x["Saída"])
+
+    def test_so_a_propria_empresa_e_so_concluidos(self):
+        self.cand(self.ana)
+        self.assertEqual(self.baixa(self.emp).status_code, 404)  # nada concluído
+        self.conclui(self.j, self.ana)
+        for p in (self.ana, self.bia, Pessoa("Outra", True)):
+            self.assertEqual(self.baixa(p).status_code, 404)
+        self.assertEqual(server.app.test_client().get("/api/horas?mes=2026-12").status_code, 401)
+        self.assertEqual(self.baixa(self.emp, "2020-01").status_code, 404)
+        for m in ("x", "2026-13", "2026-1", "2026-12%0A"):
+            self.assertEqual(self.baixa(self.emp, m).status_code, 400, m)
+
+    def test_nome_nao_vira_formula(self):
+        for v, r in (("=1+1", "'=1+1"), ("@x", "'@x"), (" -2", "'-2"), ("a\nb", "a b"), (None, "")):
+            self.assertEqual(server.celula(v), r)
+
+
 class Avisos(Base):
     def test_ciclo_do_turno(self):
         self.ana.liga(), self.emp.liga()

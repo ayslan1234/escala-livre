@@ -7,6 +7,7 @@
 - **Turno:** a empresa publica, a pessoa se candidata, a empresa aprova, a pessoa aceita o combinado, marca chegada e saída, a empresa conclui e avalia.
 - **Combinado:** fica congelado na aprovação. A chegada só pode ser marcada depois do aceite.
 - **Tipos de contratação:** temporário por agência, intermitente e autônomo.
+- **Resumo para o contador:** a empresa baixa por mês uma planilha dos turnos concluídos dela. Não calcula verbas.
 - **Currículo:** a empresa confirma habilidades a cada turno concluído.
 - **Conversa:** só entre a empresa e quem se candidatou à vaga. Fecha com recusa, desistência, bloqueio ou cancelamento.
 - **Avisos no celular:** candidatura, aprovação, recusa, mensagem, desistência, cancelamento, conclusão, pagamento e turno novo na cidade.
