@@ -558,6 +558,20 @@ def salva_vaga(b, uid, p):
             novo.update(st=st, horas=numero(t.get("horas"), "horas", 24), valor=numero(t.get("valor"), "valor", 100000), nota=nota,
                         coment=txt(t.get("coment", ""), 200), habs=[h for h in lista_habs(t.get("habs", [])) if h in v["habs"]], pagoEm=hoje() if t.get("pagoEm") else "")
             avisa(w, "Turno concluído", f"{nome_emp(s, uid)} concluiu e avaliou seu turno.", "/#t", "s" + j)
+        elif set(t) == {"contR"} and z == "concluido" and not novo.get("contR") and s["candidaturas"][w]["itens"][j].get("contesta"):
+            r, c = dic(t["contR"]), s["candidaturas"][w]["itens"][j]
+            if type(r.get("aceita")) is not bool:
+                raise Erro("Dados inválidos.")
+            antes = {k: novo.get(k, "") for k in ("horas", "valor", "pagoEm")}
+            novo["contR"] = {"aceita": r["aceita"], "resp": txt(r.get("resp", ""), 300, None if r["aceita"] else "explicação"), "em": int(time.time() * 1000), "antes": antes}
+            if r["aceita"]:
+                novo.update(horas=c["contesta"]["horas"], valor=c["contesta"]["valor"])
+                if novo["valor"] > antes["valor"] and antes["pagoEm"]:
+                    # falta pagar a diferença: o pagamento e o recebimento precisam ser confirmados de novo
+                    novo["pagoEm"] = ""
+                    c.pop("recebido", None)
+                    grava(b, "candidaturas", w, s["candidaturas"][w])
+            avisa(w, "Contestação aceita" if r["aceita"] else "Resposta da contestação", f"{nome_emp(s, uid)} " + ("corrigiu as horas e o valor do turno." if r["aceita"] else "manteve o que informou. Veja a explicação."), "/#t", "s" + j)
         elif set(t) == {"pagoEm"} and z == "concluido" and not novo.get("pagoEm"):
             novo["pagoEm"] = hoje()
             avisa(w, "Pagamento registrado", f"{nome_emp(s, uid)} marcou seu turno como pago. Confirme se recebeu.", "/#t", "s" + j)
@@ -652,6 +666,13 @@ def salva_cand(b, uid, p):
         c["entrada"] = ms
     elif set(n) == {"saida"} and z == "aprovado" and c.get("entrada") and not c.get("saida"):
         c["saida"] = ms
+    elif set(n) == {"contesta"} and z == "concluido" and not c.get("contesta"):
+        x, t = dic(n["contesta"]), v["trab"][uid]
+        x = {"horas": numero(x.get("horas"), "horas", 24), "valor": numero(x.get("valor"), "valor", 100000), "motivo": txt(x.get("motivo", ""), 300, "motivo"), "em": ms}
+        if (x["horas"], x["valor"]) == (t["horas"], t["valor"]):
+            raise Erro("Informe as horas ou o valor que você considera certos.")
+        c["contesta"] = x
+        avisa(dono, "Turno contestado", f"{nome_trab(s, uid)} discorda das horas ou do valor de {v['titulo']}. Veja e responda.", f"/#m-{j}", f"c{j}{uid}")
     elif set(n) == {"nota"} and z == "concluido" and not c.get("nota") and n["nota"] in (1, 2, 3, 4, 5):
         c["nota"] = n["nota"]
     else:
@@ -1189,14 +1210,16 @@ def api_horas():
             if t.get("st") != "concluido" or not v["data"].startswith(mes):
                 continue
             k, a, c = t.get("comb") or v, t.get("acW") or {}, s["candidaturas"].get(w, {}).get("itens", {}).get(j, {})
+            q, r = c.get("contesta") or {}, t.get("contR") or {}
+            cont = "" if not q else "em aberto" if not r else "aceita pela empresa" if r["aceita"] else "sem acordo"
             cpf = a.get("cpf", "")  # só existe depois que a pessoa aceitou o combinado
             l.append((v["data"], v["inicio"], [celula(a.get("nome") or nome_trab(s, w)), f"{cpf[:3]}.{cpf[3:6]}.{cpf[6:9]}-{cpf[9:]}" if cpf else "", nomes.get(k.get("tipo"), ""), celula(k.get("agencia")), celula(k["titulo"]),
-                      dia(v["data"]), v["inicio"], hora(c.get("entrada")), hora(c.get("saida")), dec(k["horas"]), dec(t["horas"]), dec(k["valor"]), dec(t["valor"]), dia(t.get("pagoEm")), hora(c.get("recebido")), j]))
+                      dia(v["data"]), v["inicio"], hora(c.get("entrada")), hora(c.get("saida")), dec(k["horas"]), dec(t["horas"]), dec(k["valor"]), dec(t["valor"]), dia(t.get("pagoEm")), hora(c.get("recebido")), cont, dec(q["horas"]) if q else "", dec(q["valor"]) if q else "", j]))
     if not l:
         raise Erro("Nenhum turno concluído neste mês.", 404)
     f = io.StringIO()
     x = csv.writer(f, delimiter=";", lineterminator="\r\n")
-    x.writerow(["Nome", "CPF", "Contratação", "Agência", "Serviço", "Data", "Início previsto", "Chegada", "Saída", "Horas previstas", "Horas informadas pela empresa", "Valor combinado (R$)", "Valor registrado (R$)", "Pago em", "Recebimento confirmado em", "Código do turno"])
+    x.writerow(["Nome", "CPF", "Contratação", "Agência", "Serviço", "Data", "Início previsto", "Chegada", "Saída", "Horas previstas", "Horas informadas pela empresa", "Valor combinado (R$)", "Valor registrado (R$)", "Pago em", "Recebimento confirmado em", "Contestação", "Horas segundo o trabalhador", "Valor segundo o trabalhador (R$)", "Código do turno"])
     x.writerows(r for _, _, r in sorted(l, key=lambda i: i[:2]))
     return Response("\ufeff" + f.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f'attachment; filename="escala-livre-horas-{mes}.csv"'})
 
@@ -1268,7 +1291,7 @@ def api_excluir():
             raise Erro("Senha incorreta.", 401)
         uid, s = u["id"], tudo(b)
         # turnos já concluídos ficam com a outra parte; combinado e recibo mantêm nome e CPF/CNPJ, porque são comprovante
-        c = {j: {k: x[k] for k in ("dono", "st", "aceite", "recebido") if k in x} for j, x in s["candidaturas"].get(uid, {}).get("itens", {}).items()
+        c = {j: {k: x[k] for k in ("dono", "st", "aceite", "recebido", "contesta") if k in x} for j, x in s["candidaturas"].get(uid, {}).get("itens", {}).items()
              if s["vagas"].get(x["dono"], {}).get("itens", {}).get(j, {}).get("trab", {}).get(uid, {}).get("st") == "concluido"}
         v = {j: x | {"st": "cancelada", "desc": "", "end": ""} for j, x in s["vagas"].get(uid, {}).get("itens", {}).items() if any(t["st"] == "concluido" for t in x.get("trab", {}).values())}
         b.execute("DELETE FROM docs WHERE uid=?", (uid,))

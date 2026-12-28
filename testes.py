@@ -232,6 +232,56 @@ class Horas(Base):
         for m in ("x", "2026-13", "2026-1", "2026-12%0A"):
             self.assertEqual(self.baixa(self.emp, m).status_code, 400, m)
 
+    def contesta(self, p, h=6, v=120, m="fiquei até mais tarde"):
+        return p.post("/api/salvar", col="candidaturas", p={"itens": {self.j: {"contesta": {"horas": h, "valor": v, "motivo": m}}}}).status_code
+
+    def responde(self, p, **r):
+        return p.post("/api/salvar", col="vagas", p={"itens": {self.j: {"trab": {self.ana.id: {"contR": r}}}}}).status_code
+
+    def turno(self):
+        S = self.emp.c.get("/api/estado").get_json()["S"]
+        return S["vagas"][self.emp.id]["itens"][self.j]["trab"][self.ana.id], S["candidaturas"][self.ana.id]["itens"][self.j]
+
+    def test_contestacao_aceita_corrige_e_reabre_pagamento(self):
+        self.cand(self.ana)
+        self.assertEqual(self.contesta(self.ana), 400)  # turno ainda não concluído
+        self.conclui(self.j, self.ana, pagoEm="x")
+        self.ana.salva("candidaturas", self.j, {"recebido": 1})
+        self.assertEqual(self.responde(self.emp, aceita=True), 400)  # não há contestação
+        self.assertEqual(self.contesta(self.bia), 400)
+        self.assertEqual(self.contesta(self.ana, 5.5, 110), 400)  # números iguais
+        self.assertEqual(self.contesta(self.ana, m=" "), 400)
+        self.emp.liga(), self.ana.liga()
+        self.assertEqual(self.contesta(self.ana), 200)
+        self.assertEqual(self.contesta(self.ana, 7), 400)  # uma vez por turno
+        self.assertEqual([x["titulo"] for x in self.avisos(self.emp)][-1], "Turno contestado")
+        self.assertIn("em aberto;6,00;120,00", self.baixa(self.emp).data.decode())
+        self.assertNotEqual(self.responde(self.ana, aceita=True), 200)
+        self.assertEqual(self.responde(self.emp, aceita=True), 200)
+        self.assertEqual([x["titulo"] for x in self.avisos(self.ana)][-1], "Contestação aceita")
+        t, c = self.turno()
+        self.assertEqual((t["horas"], t["valor"], t["pagoEm"], t["contR"]["antes"]["valor"], "recebido" in c), (6, 120, "", 110, False))
+        self.assertEqual(self.responde(self.emp, aceita=False, resp="x"), 400)  # resposta é definitiva
+
+    def test_contestacao_mantida_guarda_os_dois_lados(self):
+        self.cand(self.ana)
+        self.conclui(self.j, self.ana, pagoEm="x")
+        self.contesta(self.ana)
+        for r in ({"aceita": False, "resp": ""}, {"aceita": "sim"}, {}):
+            self.assertEqual(self.responde(self.emp, **r), 400)
+        self.assertEqual(self.responde(self.emp, aceita=False, resp="saiu às 19h30"), 200)
+        t, c = self.turno()
+        self.assertEqual((t["horas"], t["valor"], bool(t["pagoEm"]), c["contesta"]["horas"]), (5.5, 110, True, 6))
+        self.assertIn("sem acordo;6,00;120,00", self.baixa(self.emp).data.decode())
+        # outra empresa vê o histórico, mas não a contestação nem os valores
+        outra = Pessoa("Outra", True)
+        outra.salva("vagas", "vagaoutra1", {"titulo": "B", "desc": "x", "valor": 1, "horas": 1, "data": server.hoje(), "inicio": "23:00", "cidade": "c", "end": "", "area": "", "vagas": 1, "habs": [], "tipo": "autonomo"})
+        self.ana.salva("candidaturas", "vagaoutra1", {"dono": outra.id, "msg": ""})
+        txt = outra.c.get("/api/estado").get_data(as_text=True)
+        self.assertIn(self.j, txt)
+        for x in ("contesta", "contR", "mais tarde", "19h30"):
+            self.assertNotIn(x, txt)
+
     def test_nome_nao_vira_formula(self):
         for v, r in (("=1+1", "'=1+1"), ("@x", "'@x"), (" -2", "'-2"), ("a\nb", "a b"), (None, "")):
             self.assertEqual(server.celula(v), r)

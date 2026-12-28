@@ -23,6 +23,18 @@ Pesquisa de 28/12/2026. Não é parecer jurídico. O app não elimina o risco de
 
 **Autônomo.** A CLT prevê a figura (art. 442-B), mas a Justiça olha a rotina real. O Tema 1389 do STF ainda não tinha tese fixada, segundo [escritórios que acompanham o caso](https://www.trocoletti.com.br/blog/pejotizacao-no-stf-tema-1389). *Falta conferir no portal do STF.*
 
+## Quando usar cada tipo (proposta, falta validar com advogado)
+
+Os três tipos continuam no app.
+
+| Tipo | Quando usar | Cuidado |
+|---|---|---|
+| Intermitente | Reforço previsto com 3 dias ou mais: fim de semana, começo do mês, folgas, férias | Não cobre falta de última hora. Repetir toda semana, nos mesmos dias, pode ser questionado |
+| Temporário por agência | Substituir alguém ou atender um pico | Só com agência registrada |
+| Autônomo | Serviço realmente independente | O mais arriscado para funções fixas, como caixa e repositor |
+
+O intermitente complementa a equipe fixa nas horas que a escala 5x2 deixa descobertas; não a substitui. Hoje o app não faz o contrato: registra que os dois lados confirmaram tê-lo feito por fora, e essa função vem desligada.
+
 ## Perguntas para o advogado
 
 1. O contrato intermitente e o aceite feitos pelo app são válidos? O que precisam conter?
