@@ -18,6 +18,7 @@
 - Intermitente: 3 dias de antecedência ao publicar e ao aprovar.
 - Autônomo: a tela alerta quando a mesma pessoa tem outro turno na empresa em 14 dias.
 - Temporário: exige o nome da agência e um dos dois motivos aceitos.
+- A mesma pessoa não fica com dois turnos confirmados no mesmo horário, nem em empresas diferentes. Pode se candidatar a vários enquanto espera.
 - Só maiores de 18 anos, com CPF; empresa com CNPJ.
 - Turno novo: no máximo 10 disparos de aviso por empresa por dia.
 

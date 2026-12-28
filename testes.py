@@ -162,6 +162,39 @@ class Conversa(Base):
                 self.assertEqual(b.execute(q, (self.ana.id,)).fetchone()[0], 0)
 
 
+class Horario(Base):
+    def aprova(self, j, p):
+        return self.emp.post("/api/salvar", col="vagas", p={"itens": {j: {"trab": {p.id: {"st": "aprovado"}}}}})
+
+    def pede(self, j, p):
+        return p.post("/api/salvar", col="candidaturas", p={"itens": {j: {"dono": self.emp.id, "msg": ""}}}).status_code
+
+    def test_dois_turnos_no_mesmo_horario(self):
+        # o turno base é hoje, das 14h às 19h
+        cruza, antes, depois = self.publica(inicio="18:59"), self.publica(inicio="09:00"), self.publica(inicio="19:00")
+        for j in (self.j, cruza, antes, depois):
+            self.assertEqual(self.pede(j, self.ana), 200)  # pode disputar várias vagas
+        self.assertEqual(self.aprova(self.j, self.ana).status_code, 200)
+        r = self.aprova(cruza, self.ana)
+        self.assertEqual((r.status_code, r.get_json()["erro"]), (400, "Esta pessoa já tem outro turno confirmado nesse horário."))
+        self.assertEqual([self.aprova(j, self.ana).status_code for j in (antes, depois)], [200, 200])
+        outro = self.publica(inicio="15:00", horas=2)
+        self.assertEqual(self.pede(outro, self.ana), 400)
+        self.assertEqual(self.pede(outro, self.bia), 200)
+        self.ana.salva("candidaturas", self.j, {"st": "desistiu"})
+        self.assertEqual(self.pede(outro, self.ana), 200)
+
+    def test_cancelada_libera_e_madrugada_conta(self):
+        from datetime import timedelta
+        amanha = (server.agora() + timedelta(days=1)).date().isoformat()
+        noite, cedo = self.publica(inicio="22:00", horas=8), self.publica(inicio="05:00", data=amanha)
+        self.pede(noite, self.ana), self.pede(cedo, self.ana)
+        self.assertEqual(self.aprova(noite, self.ana).status_code, 200)
+        self.assertEqual(self.aprova(cedo, self.ana).status_code, 400)
+        self.emp.salva("vagas", noite, {"st": "cancelada"})
+        self.assertEqual(self.aprova(cedo, self.ana).status_code, 200)
+
+
 class Avisos(Base):
     def test_ciclo_do_turno(self):
         self.ana.liga(), self.emp.liga()
@@ -330,6 +363,15 @@ class Equipe(Base):
         with mock.patch.object(server, "EQUIPE", False):
             self.assertEqual(self.chamar(), 404)
             self.assertEqual(self.emp.c.get("/api/estado").get_json()["equipe"], {"on": False, "gente": [], "chamadas": []})
+
+    def test_chamada_respeita_horario_ocupado(self):
+        self.monta()
+        a, c = self.inter(), self.inter(inicio="15:00")
+        self.assertEqual([self.chamar(a), self.chamar(c)], [200, 200])
+        self.assertEqual(self.eq(self.ana, "atender", d=self.emp.id, j=a, sim=True), 200)
+        self.assertEqual(self.eq(self.ana, "atender", d=self.emp.id, j=c, sim=True), 400)
+        self.assertEqual(self.eq(self.ana, "atender", d=self.emp.id, j=c, sim=False), 200)
+        self.assertEqual(self.chamar(self.inter(inicio="16:00")), 400)
 
     def test_prazo_e_o_proximo_dia_util(self):
         from datetime import datetime

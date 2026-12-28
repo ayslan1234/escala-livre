@@ -429,6 +429,23 @@ def ocupadas(s, dono, j, v):
     return sum(situ(s, dono, j, v, w) in ("aprovado", "concluido") for w in v.get("trab", {}))
 
 
+def horario(v):
+    ini = datetime.fromisoformat(f"{v['data']}T{v['inicio']}")
+    return ini, ini + timedelta(hours=v["horas"])
+
+
+def ocupado(s, w, j, v):
+    """A pessoa já tem outro turno confirmado que cruza com este? Vale também para turno que passa da meia-noite."""
+    a, z = horario(v)
+    for k, c in s["candidaturas"].get(w, {}).get("itens", {}).items():
+        o = s["vagas"].get(c["dono"], {}).get("itens", {}).get(k)
+        if k != j and o and o["st"] != "cancelada" and situ(s, c["dono"], k, o, w) == "aprovado":
+            x, y = horario(o)
+            if x < z and a < y:
+                return True
+    return False
+
+
 def aberta(s, dono, j, v):
     return v["st"] == "aberta" and v["data"] >= hoje() and ocupadas(s, dono, j, v) < v["vagas"]
 
@@ -525,6 +542,8 @@ def salva_vaga(b, uid, p):
                 raise Erro("Todas as posições já foram preenchidas ou aguardam resposta da equipe.")
             if v.get("tipo") == "intermitente" and dias_ate(v["data"]) < 3:
                 raise Erro("No contrato intermitente, a chamada precisa de 3 dias de antecedência.")
+            if ocupado(s, w, j, v):
+                raise Erro("Esta pessoa já tem outro turno confirmado nesse horário.")
             novo.update(st=st, comb=combinado(b, s, uid, v))
             avisa(w, "Você foi aprovado", f"{v['titulo']}, {quando(v)}. Leia e aceite o combinado.", "/#t", "s" + j)
         elif st == "recusado" and z == "aguardando":
@@ -608,6 +627,8 @@ def salva_cand(b, uid, p):
         exige_email(b, uid)
         if z not in ("", "desistiu") or not aberta(s, dono, j, v) or bloq(b, uid, dono):
             raise Erro("Esta vaga não está mais aberta para você.")
+        if ocupado(s, uid, j, v):
+            raise Erro("Você já tem um turno confirmado nesse horário.")
         if v.get("trab", {}).pop(uid, None) is not None:
             grava(b, "vagas", dono, s["vagas"][dono])
         c = {"dono": dono, "em": ms, "msg": txt(n.get("msg", ""), 300), "st": "ativa"}
@@ -756,6 +777,8 @@ def eq_chamar(b, s, eu, d):
         raise Erro(f"O turno paga menos que o valor da hora combinado com esta pessoa (R$ {m['valor']:.2f}).".replace(".", ",", 1))
     if situ(s, eu, j, v, w) in ("aguardando", "aprovado", "concluido"):
         raise Erro("Esta pessoa já está neste turno ou se candidatou a ele.")
+    if ocupado(s, w, j, v):
+        raise Erro("Esta pessoa já tem outro turno confirmado nesse horário.")
     if b.execute("SELECT 1 FROM chamadas WHERE dono=? AND vaga=? AND trab=?", (eu, j, w)).fetchone():
         raise Erro("Esta pessoa já foi chamada para este turno.")
     if ocupadas(s, eu, j, v) + pendentes(b, eu, j) >= v["vagas"]:
@@ -775,6 +798,8 @@ def eq_atender(b, s, eu, d):
     if sim:
         if ocupadas(s, dono, j, v) >= v["vagas"]:
             raise Erro("Todas as posições já foram preenchidas.")
+        if ocupado(s, eu, j, v):
+            raise Erro("Você já tem um turno confirmado nesse horário.")
         c = s["candidaturas"].setdefault(eu, {"itens": {}})
         c["itens"][j] = {"dono": dono, "em": ms, "msg": "", "st": "ativa", "aceite": ms}
         v.setdefault("trab", {})[eu] = {"st": "aprovado", "comb": combinado(b, s, dono, v), "acW": {"nome": s["perfis"].get(eu, {}).get("nome", ""), "cpf": ident(b, eu).get("cpf") or ""}}
