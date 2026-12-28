@@ -77,7 +77,7 @@ O app Android abre o seu site em tela cheia (Trusted Web Activity). Só funciona
 Entre com a conta do `ADMIN_EMAIL` e abra **Admin**.
 
 - **Documentos:** compare a foto com o nome e o CPF mostrados. Para empresa, confira também se a pessoa é o responsável informado. A foto é apagada quando você decide, ou em 30 dias sem análise. As cópias de segurança feitas antes disso ainda contêm a foto: guarde-as protegidas e apague as antigas.
-- **Denúncias:** tire a vaga do ar ou suspenda a conta.
+- **Denúncias:** converse com quem denunciou e com quem foi denunciado, em conversas separadas, tire a vaga do ar ou suspenda a conta. Não conte a um o que veio do outro. Só a administração começa a conversa, e ela continua disponível depois que a denúncia é resolvida.
 
 ## 6. Tipos de contratação
 

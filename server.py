@@ -86,6 +86,8 @@ def cria_banco():
     CREATE TABLE IF NOT EXISTS chamadas(dono TEXT, vaga TEXT, trab TEXT, st TEXT NOT NULL, em INTEGER NOT NULL, ate INTEGER NOT NULL, PRIMARY KEY(dono, vaga, trab));
     CREATE INDEX IF NOT EXISTS chamadas_trab ON chamadas(trab);
     CREATE TABLE IF NOT EXISTS lidas(uid TEXT, dono TEXT, vaga TEXT, trab TEXT, ate INTEGER NOT NULL, PRIMARY KEY(uid, dono, vaga, trab));
+    CREATE TABLE IF NOT EXISTS suporte(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, adm INTEGER NOT NULL, texto TEXT NOT NULL, em INTEGER NOT NULL, lida INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX IF NOT EXISTS suporte_uid ON suporte(uid);
     """)
     if "confirmado" not in [x[1] for x in c.execute("PRAGMA table_info(usuarios)")]:
         c.execute("ALTER TABLE usuarios ADD COLUMN confirmado INTEGER NOT NULL DEFAULT 0")
@@ -465,7 +467,11 @@ def salva_perfil(b, uid, p):
             if b.execute("SELECT 1 FROM identidade WHERE cpf=? AND uid<>?", (c, uid)).fetchone():
                 raise Erro("Este CPF já está em outra conta." + (f" Fale com {CONTATO}." if CONTATO else ""))
             grava_ident(b, uid, cpf=c, nasc=n)
-        if i.get("verif", "nao") != "nao" and txt(p["nome"], 80) != d.get("nome"):
+        n = nascimento(nasc) if i.get("cpf") and nasc is not None else i.get("nasc")
+        if i.get("cpf") and n != i.get("nasc"):
+            grava_ident(b, uid, nasc=n)
+        # o selo vale para o nome e o nascimento conferidos no documento
+        if i.get("verif", "nao") != "nao" and (txt(p["nome"], 80), n) != (d.get("nome"), i.get("nasc")):
             desfaz_verif(b, uid)
     if "emp" in p:
         c, rs = cnpj_ok(dic(p["emp"]).get("cnpj")), txt(p["emp"].get("resp", ""), 80, "nome do responsável")
@@ -737,14 +743,25 @@ def membro(b, d, w):
 
 def eq_convidar(b, s, eu, d):
     w, funcao, valor = txt(d.get("w", ""), 40), txt(d.get("funcao", ""), 60, "função"), numero(d.get("valor"), "valor da hora", 1000)
-    if not any(situ(s, eu, j, v, w) in ("aprovado", "concluido") for j, v in s["vagas"].get(eu, {}).get("itens", {}).items()):
-        raise Erro("Convide quem já foi aprovado em um turno seu.")
-    m = membro(b, eu, w)
-    if m and m["st"] in ("convidado", "aceito"):
+    m, corrige = membro(b, eu, w), d.get("corrigir") is True
+    ativa = bool(m and m["st"] in ("convidado", "aceito"))
+    if corrige:
+        if not ativa:
+            raise Erro("Esta pessoa não está na equipe.")
+        if (m["funcao"], m["valor"]) == (funcao, valor):
+            raise Erro("Mude a função ou o valor da hora.")
+    elif ativa:
         raise Erro("Esta pessoa já foi convidada.")
+    elif not any(situ(s, eu, j, v, w) in ("aprovado", "concluido") for j, v in s["vagas"].get(eu, {}).get("itens", {}).items()):
+        raise Erro("Convide quem já foi aprovado em um turno seu.")
     limite("g" + eu, 30, 86400)
+    # corrigir volta ao começo: a pessoa aceita o novo valor e os dois confirmam de novo; a chamada apagada pode ser refeita
+    b.execute("DELETE FROM chamadas WHERE dono=? AND trab=? AND st='chamado'", (eu, w))
     b.execute("INSERT OR REPLACE INTO equipe(dono,trab,st,funcao,valor) VALUES(?,?,'convidado',?,?)", (eu, w, funcao, valor))
-    avisa(w, "Convite para a equipe", f"{nome_emp(s, eu)} quer você na equipe registrada, como {funcao}.", "/#t", "e" + eu)
+    if corrige:
+        avisa(w, "Convite corrigido", f"{nome_emp(s, eu)} mudou a função ou o valor da hora. Confira e responda de novo.", "/#t", "e" + eu)
+    else:
+        avisa(w, "Convite para a equipe", f"{nome_emp(s, eu)} quer você na equipe registrada, como {funcao}.", "/#t", "e" + eu)
 
 
 def eq_responder(b, s, eu, d):
@@ -795,7 +812,8 @@ def eq_chamar(b, s, eu, d):
     if dias_ate(v["data"]) < 3:
         raise Erro("No contrato intermitente, a chamada precisa de 3 dias de antecedência.")
     if v["valor"] / v["horas"] + 0.005 < m["valor"]:
-        raise Erro(f"O turno paga menos que o valor da hora combinado com esta pessoa (R$ {m['valor']:.2f}).".replace(".", ",", 1))
+        rs = lambda x: f"R$ {x:.2f}".replace(".", ",")
+        raise Erro(f"Este turno paga {rs(v['valor'] / v['horas'])} por hora, e o combinado com esta pessoa é {rs(m['valor'])}. O valor total precisa ser de {rs(m['valor'] * v['horas'])} ou mais.")
     if situ(s, eu, j, v, w) in ("aguardando", "aprovado", "concluido"):
         raise Erro("Esta pessoa já está neste turno ou se candidatou a ele.")
     if ocupado(s, w, j, v):
@@ -931,10 +949,12 @@ def estado(b, u):
         r["candidaturas"][eu] = s["candidaturas"].get(eu, {"itens": {}})
     meus = [{"id": x[0], "nome": (lambda p: p.get("emp", {}).get("nome") or p.get("nome") or "Conta")(s["perfis"].get(x[0], {}))} for x in b.execute("SELECT para FROM bloqueios WHERE de=?", (eu,))] if eu else []
     i = ident(b, eu) if eu else {}
-    meu = {"cpf": f"***.{i['cpf'][3:6]}.{i['cpf'][6:9]}-**" if i.get("cpf") else "", "cnpj": i.get("cnpj") or "", "resp": i.get("resp") or "", "razao": i.get("razao") or "", "cnpjOk": bool(i.get("cnpj_ok")),
+    sup = b.execute("SELECT count(*), COALESCE(SUM(adm=1 AND lida=0),0) FROM suporte WHERE uid=?", (eu,)).fetchone() if eu else (0, 0)
+    meu = {"nasc": i.get("nasc") or "", "cpf": f"***.{i['cpf'][3:6]}.{i['cpf'][6:9]}-**" if i.get("cpf") else "", "cnpj": i.get("cnpj") or "", "resp": i.get("resp") or "", "razao": i.get("razao") or "", "cnpjOk": bool(i.get("cnpj_ok")),
            "verif": i.get("verif", "nao"), "motivo": i.get("motivo", ""), "falta": bool(u and email_ligado() and not u["confirmado"])}
     return {"S": r, "id": meu, "eu": eu, "email": u["email"] if u else None, "admin": bool(u and u["admin"]), "bloqueados": meus, "recupera": email_ligado(),
-            "push": VAPID_PUB, "equipe": ve_equipe(b, s, eu, blk | susp), "conv": nao_lidas(b, s, eu, blk | susp) if eu else []}
+            "push": VAPID_PUB, "equipe": ve_equipe(b, s, eu, blk | susp), "conv": nao_lidas(b, s, eu, blk | susp) if eu else [],
+            "sup": {"tem": bool(sup[0]), "n": sup[1]}, "admN": b.execute("SELECT count(*) FROM suporte WHERE adm=0 AND lida=0").fetchone()[0] if u and u["admin"] else 0}
 
 
 # ---------------------------------------------------------------- API
@@ -1157,6 +1177,40 @@ def api_mensagem():
         return jsonify(mostra_conversa(b, eu, a, j, w, pode))
 
 
+@app.post("/api/suporte")
+def api_suporte():
+    """Conversa da administração com uma pessoa. Só a administração começa, e só com quem está numa denúncia. Ninguém vê a conversa do outro."""
+    d = corpo()
+    with banco(True) as b:
+        u = usuario(b)
+        eu, uid = u["id"], txt(d.get("uid", ""), 40)
+        limite("q" + eu, 120, 60)
+        adm = bool(u["admin"] and uid and uid != eu)
+        if uid and uid != eu and not adm:
+            raise Erro("Só para administradores.", 403)
+        uid = uid or eu
+        o = b.execute("SELECT suspenso FROM usuarios WHERE id=?", (uid,)).fetchone()
+        tem = b.execute("SELECT 1 FROM suporte WHERE uid=?", (uid,)).fetchone()
+        if not o or not (tem or adm and b.execute("SELECT 1 FROM denuncias WHERE resolvida=0 AND (de=? OR alvo=?)", (uid, uid)).fetchone()):
+            raise Erro("Esta conversa não existe.", 404)
+        if d.get("texto") is not None:
+            t = txt(d["texto"], 1000, "mensagem")
+            if o[0]:
+                raise Erro("Esta conta está suspensa. Reative para conversar.")
+            limite("t" + eu, 30, 60)
+            b.execute("INSERT INTO suporte(uid,adm,texto,em) VALUES(?,?,?,?)", (uid, int(adm), t, int(time.time() * 1000)))
+            if adm and time.time() - _vendo.get((uid, "s", uid, ""), 0) > 12:
+                avisa(uid, "Mensagem da administração", "A administração do Escala Livre escreveu para você. Toque para ler.", "/#s", "sup")
+            elif not adm:
+                for (x,) in b.execute("SELECT id FROM usuarios WHERE admin=1 AND suspenso=0").fetchall():
+                    if x != eu and time.time() - _vendo.get((x, "s", uid, ""), 0) > 12:
+                        avisa(x, "Resposta para a administração", "Uma pessoa respondeu. Toque para ler.", "/#a", "a" + uid)
+        novas = b.execute("UPDATE suporte SET lida=1 WHERE uid=? AND adm=? AND lida=0", (uid, int(not adm))).rowcount
+        l = b.execute("SELECT * FROM suporte WHERE uid=? ORDER BY id DESC LIMIT 200", (uid,)).fetchall()[::-1]
+        _vendo[(eu, "s", uid, "")] = time.time()
+        return jsonify(pode=not o[0], novas=bool(novas), msgs=[{"id": m["id"], "eu": bool(m["adm"]) == adm, "texto": m["texto"], "em": m["em"]} for m in l])
+
+
 @app.post("/api/push")
 def api_push():
     d = corpo()
@@ -1277,7 +1331,8 @@ def api_admin():
         nome = lambda i: (lambda p: p.get("emp", {}).get("nome") or p.get("nome") or "Conta sem nome")(s["perfis"].get(i, {}))
         sus = {x[0] for x in b.execute("SELECT id FROM usuarios WHERE suspenso=1")}
         fila = [{"uid": x["uid"], "nome": s["perfis"].get(x["uid"], {}).get("nome", ""), "emp": s["perfis"].get(x["uid"], {}).get("emp", {}).get("nome", "")} | {k: x[k] or "" for k in ("cpf", "nasc", "cnpj", "resp", "razao")} for x in b.execute("SELECT i.* FROM identidade i JOIN documentos d ON d.uid=i.uid ORDER BY d.em")]
-        return jsonify(fila=fila, contas=b.execute("SELECT count(*) FROM usuarios").fetchone()[0], vagas=sum(len(x["itens"]) for x in s["vagas"].values()),
+        sup = [{"uid": x["uid"], "nome": nome(x["uid"]), "n": x["n"], "em": x["em"]} for x in b.execute("SELECT uid, SUM(adm=0 AND lida=0) n, MAX(em) em FROM suporte GROUP BY uid ORDER BY n>0 DESC, em DESC LIMIT 200")]
+        return jsonify(fila=fila, sup=sup, contas=b.execute("SELECT count(*) FROM usuarios").fetchone()[0], vagas=sum(len(x["itens"]) for x in s["vagas"].values()),
                        denuncias=[dict(x) | {"nome": nome(x["alvo"]), "quem": nome(x["de"]), "titulo": s["vagas"].get(x["alvo"], {}).get("itens", {}).get(x["vaga"], {}).get("titulo", ""), "suspenso": x["alvo"] in sus, "conversa": conversa(x)} for x in b.execute("SELECT * FROM denuncias WHERE resolvida=0 ORDER BY id DESC LIMIT 200").fetchall()])
 
 
@@ -1307,6 +1362,7 @@ def api_excluir():
         b.execute("DELETE FROM equipe WHERE dono=? OR trab=?", (uid, uid))
         b.execute("DELETE FROM chamadas WHERE dono=? OR trab=?", (uid, uid))
         b.execute("DELETE FROM mensagens WHERE dono=? OR trab=?", (uid, uid))
+        b.execute("DELETE FROM suporte WHERE uid=?", (uid,))
         b.execute("DELETE FROM lidas WHERE uid=? OR dono=? OR trab=?", (uid, uid, uid))
         b.execute("DELETE FROM identidade WHERE uid=?", (uid,))
         b.execute("DELETE FROM documentos WHERE uid=?", (uid,))

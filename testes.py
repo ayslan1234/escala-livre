@@ -152,6 +152,58 @@ class Conversa(Base):
         self.assertNotIn("particular", t)
         self.assertEqual(self.emp.c.get("/api/admin").status_code, 403)
 
+    def test_administracao_conversa_com_os_dois_lados(self):
+        self.cand(self.ana)
+        adm = Pessoa("Adm")
+        with server.banco(True) as b:
+            b.execute("UPDATE usuarios SET admin=1 WHERE id=?", (adm.id,))
+        sup = lambda p, **d: p.post("/api/suporte", **d)
+        cod = lambda p, **d: sup(p, **d).status_code
+        st = lambda p: p.c.get("/api/estado").get_json()
+        self.assertEqual([cod(adm, uid=self.ana.id, texto="oi"), cod(self.ana, texto="oi"), cod(self.ana)], [404] * 3)  # sem denúncia não há conversa
+        self.emp.ok("/api/denunciar", alvo=self.ana.id, vaga=self.j, motivo="m")
+        self.ana.liga(), adm.liga()
+        self.assertEqual(cod(self.ana, texto="oi"), 404)  # só a administração começa
+        self.assertEqual(cod(adm, uid=self.bia.id, texto="oi"), 404)
+        self.assertEqual(cod(adm, uid=self.ana.id, texto="segredo da ana"), 200)
+        self.assertEqual(cod(adm, uid=self.emp.id, texto="segredo da empresa"), 200)
+        a = self.avisos(self.ana)[0]
+        self.assertEqual((a["titulo"], a["url"]), ("Mensagem da administração", "/#s"))
+        self.assertNotIn("segredo", str(a))
+        self.assertEqual([st(self.ana)["sup"], st(self.bia)["sup"]], [{"tem": True, "n": 1}, {"tem": False, "n": 0}])
+        self.assertEqual([cod(self.emp, uid=self.ana.id), cod(self.ana, uid=self.emp.id, texto="x"), cod(self.bia, uid=self.ana.id)], [403] * 3)
+        server._vendo.clear()  # quem está com a conversa aberta não recebe aviso
+        r = sup(self.ana, texto="minha versão").get_json()
+        self.assertEqual([(m["eu"], m["texto"]) for m in r["msgs"]], [(False, "segredo da ana"), (True, "minha versão")])
+        self.assertEqual((st(self.ana)["sup"]["n"], st(adm)["admN"], st(self.emp)["admN"]), (0, 1, 0))
+        self.assertEqual(self.avisos(adm)[0]["url"], "/#a")
+        self.assertNotIn("ana", sup(self.emp).get_data(as_text=True))
+        self.assertEqual([(x["nome"], x["n"]) for x in adm.c.get("/api/admin").get_json()["sup"]], [("Ana", 1), ("Mercado", 0)])
+        sup(adm, uid=self.ana.id)
+        self.assertEqual(st(adm)["admN"], 0)
+        with server.banco() as b:
+            n = b.execute("SELECT id FROM denuncias WHERE resolvida=0 AND alvo=?", (self.ana.id,)).fetchone()[0]
+        adm.ok("/api/admin", acao="resolver", id=n)
+        self.assertEqual(cod(self.ana, texto="obrigada"), 200)
+        adm.ok("/api/admin", acao="suspender", alvo=self.ana.id)
+        self.assertEqual((cod(adm, uid=self.ana.id, texto="x"), sup(adm, uid=self.ana.id).get_json()["pode"]), (400, False))
+        self.emp.ok("/api/excluir", senha="senha-teste")
+        self.assertEqual(cod(adm, uid=self.emp.id), 404)
+        with server.banco() as b:
+            self.assertEqual(b.execute("SELECT count(*) FROM suporte WHERE uid=?", (self.emp.id,)).fetchone()[0], 0)
+
+    def test_corrige_nascimento(self):
+        nasc = lambda v: self.ana.post("/api/salvar", col="perfis", p={"nome": "Ana", "nasc": v}).status_code
+        eu = lambda: self.ana.c.get("/api/estado").get_json()["id"]
+        with server.banco(True) as b:
+            server.grava_ident(b, self.ana.id, verif="ok")
+        self.assertEqual([nasc("2015-01-01"), nasc("x"), nasc("1990-01-01")], [400, 400, 200])
+        self.assertEqual((eu()["nasc"], eu()["verif"]), ("1990-01-01", "ok"))
+        self.assertEqual(nasc("1991-02-03"), 200)
+        self.assertEqual((eu()["nasc"], eu()["verif"]), ("1991-02-03", "nao"))
+        self.cand(self.ana)
+        self.assertNotIn("1991-02-03", self.emp.c.get("/api/estado").get_data(as_text=True))
+
     def test_excluir_conta_apaga_tudo(self):
         self.cand(self.ana)
         self.ch(self.ana, texto="oi"), self.ch(self.emp)
@@ -430,6 +482,32 @@ class Equipe(Base):
         t = self.inter(valor=200)
         with mock.patch.object(server, "dias_ate", lambda d: 2):
             self.assertEqual(self.chamar(t), 400)
+
+    def test_corrigir_valor_recomeca_o_aceite(self):
+        self.assertEqual(self.eq(self.emp, "convidar", w=self.ana.id, funcao="Caixa", valor=120, corrigir=True), 400)  # ainda não convidada
+        self.monta(valor=120)
+        r = self.emp.post("/api/equipe", acao="chamar", j=self.t, w=self.ana.id)
+        self.assertIn("paga R$ 20,00 por hora", r.get_json()["erro"])
+        self.assertIn("R$ 600,00 ou mais", r.get_json()["erro"])
+        corrige = lambda v, p=self.emp: self.eq(p, "convidar", w=self.ana.id, funcao="Caixa", valor=v, corrigir=True)
+        self.assertEqual([corrige(120), corrige(15, self.bia), corrige(15)], [400, 400, 200])
+        m = self.ana.c.get("/api/estado").get_json()["equipe"]["gente"][0]
+        self.assertEqual((m["st"], m["valor"], m["regE"], m["regT"]), ("convidado", 15, "", ""))
+        self.assertEqual(self.chamar(), 400)
+        self.eq(self.ana, "responder", d=self.emp.id, sim=True)
+        self.assertEqual(self.chamar(), 400)
+        for p in (self.emp, self.ana):
+            self.eq(p, "registro", d=self.emp.id, w=self.ana.id)
+        self.assertEqual(self.chamar(), 200)
+        self.assertEqual(corrige(16), 200)  # cancela a chamada sem resposta
+        self.assertEqual(self.eq(self.ana, "atender", d=self.emp.id, j=self.t, sim=True), 400)
+
+    def test_convida_por_vaga_cancelada(self):
+        j = self.publica()
+        self.bia.salva("candidaturas", j, {"dono": self.emp.id, "msg": ""})
+        self.emp.salva("vagas", j, {"trab": {self.bia.id: {"st": "aprovado"}}})
+        self.emp.salva("vagas", j, {"st": "cancelada"})
+        self.assertEqual(self.eq(self.emp, "convidar", w=self.bia.id, funcao="Caixa", valor=15), 200)
 
     def test_vencida_cancelada_bloqueada_e_saida(self):
         self.monta()

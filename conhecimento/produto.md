@@ -11,8 +11,12 @@
 - **Resumo para o contador:** a empresa baixa por mês uma planilha dos turnos concluídos dela. Não calcula verbas.
 - **Currículo:** a empresa confirma habilidades a cada turno concluído.
 - **Conversa:** só entre a empresa e quem se candidatou à vaga. Fecha com recusa, desistência, bloqueio ou cancelamento.
+- **Conversa com a administração:** começa por uma denúncia aberta, só pela administração. Quem denunciou e quem foi denunciado têm conversas separadas.
+- **Nascimento:** a pessoa corrige no currículo; continua valendo só para maiores de 18, e a mudança tira o selo Verificado. O CPF não muda.
 - **Avisos no celular:** candidatura, aprovação, recusa, mensagem, desistência, cancelamento, conclusão, pagamento e turno novo na cidade.
-- **Equipe registrada (em teste, desligada por padrão):** convite, confirmação de registro pelos dois lados e chamada por turno intermitente.
+- **Equipe registrada (em teste, desligada por padrão):** convite (também por vaga encerrada), confirmação de registro pelos dois lados e chamada por turno intermitente, inclusive ao publicar a vaga. Corrigir a função ou o valor da hora recomeça o aceite e cancela chamadas sem resposta.
+- **Vagas da empresa:** separadas por data. Em Encerradas ficam as concluídas (mesmo sem pagamento), as canceladas e as que passaram sem ninguém confirmado.
+- **Tema:** claro, escuro ou automático, em Conta. Fica guardado só no aparelho.
 - **Privacidade:** o telefone só aparece depois da aprovação; o CPF, só depois do aceite; o texto da mensagem não vai no aviso.
 
 ## Regras em vigor

@@ -35,7 +35,7 @@ Confira com sua versão final antes de enviar.
 | Pergunta | Resposta |
 |---|---|
 | O app coleta dados? | Sim |
-| Tipos | Nome, e-mail, telefone (opcional), endereço (da empresa), CPF e CNPJ, data de nascimento, foto de documento (opcional), ID do usuário, identificador do aparelho para avisos (opcional), mensagens no app, outras informações (currículo), conteúdo gerado pelo usuário (vagas, recados, avaliações, contestações, equipe e chamadas) |
+| Tipos | Nome, e-mail, telefone (opcional), endereço (da empresa), CPF e CNPJ, data de nascimento, foto de documento (opcional), ID do usuário, identificador do aparelho para avisos (opcional), mensagens no app (entre usuários e com a administração), outras informações (currículo), conteúdo gerado pelo usuário (vagas, recados, avaliações, contestações, equipe e chamadas) |
 | Finalidade | Funcionalidade do app, gerenciamento da conta, prevenção de fraude e segurança |
 | Compartilha com terceiros? | Os dados aparecem para outros usuários por ação da própria pessoa (candidatura e conversa). Os avisos passam, cifrados, pelo serviço de notificação do aparelho. Sem anúncios e sem venda |
 | Criptografados em trânsito? | Sim, com HTTPS |
