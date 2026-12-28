@@ -18,6 +18,7 @@ TZ = ZoneInfo("America/Sao_Paulo")
 PRODUCAO = os.environ.get("PRODUCAO") == "1"
 CONTATO = os.environ.get("CONTATO_EMAIL", "")
 RESPONSAVEL = os.environ.get("RESPONSAVEL", "")
+EQUIPE = os.environ.get("EQUIPE") == "1"  # equipe registrada: desligada até a revisão jurídica
 
 
 def segredo():
@@ -80,6 +81,10 @@ def cria_banco():
     CREATE TABLE IF NOT EXISTS mensagens(id INTEGER PRIMARY KEY AUTOINCREMENT, dono TEXT NOT NULL, vaga TEXT NOT NULL, trab TEXT NOT NULL, de TEXT NOT NULL, texto TEXT NOT NULL, em INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS mens_dono ON mensagens(dono, vaga, trab);
     CREATE INDEX IF NOT EXISTS mens_trab ON mensagens(trab);
+    CREATE TABLE IF NOT EXISTS equipe(dono TEXT, trab TEXT, st TEXT NOT NULL, funcao TEXT NOT NULL, valor REAL NOT NULL, reg_emp TEXT NOT NULL DEFAULT '', reg_trab TEXT NOT NULL DEFAULT '', PRIMARY KEY(dono, trab));
+    CREATE INDEX IF NOT EXISTS equipe_trab ON equipe(trab);
+    CREATE TABLE IF NOT EXISTS chamadas(dono TEXT, vaga TEXT, trab TEXT, st TEXT NOT NULL, em INTEGER NOT NULL, ate INTEGER NOT NULL, PRIMARY KEY(dono, vaga, trab));
+    CREATE INDEX IF NOT EXISTS chamadas_trab ON chamadas(trab);
     CREATE TABLE IF NOT EXISTS lidas(uid TEXT, dono TEXT, vaga TEXT, trab TEXT, ate INTEGER NOT NULL, PRIMARY KEY(uid, dono, vaga, trab));
     """)
     if "confirmado" not in [x[1] for x in c.execute("PRAGMA table_info(usuarios)")]:
@@ -516,8 +521,8 @@ def salva_vaga(b, uid, p):
             raise Erro("Esta candidatura não está mais ativa.")
         novo = v.setdefault("trab", {}).setdefault(w, {})
         if st == "aprovado" and z in ("aguardando", "recusado"):
-            if ocupadas(s, uid, j, v) >= v["vagas"]:
-                raise Erro("Todas as posições já foram preenchidas.")
+            if ocupadas(s, uid, j, v) + pendentes(b, uid, j) >= v["vagas"]:
+                raise Erro("Todas as posições já foram preenchidas ou aguardam resposta da equipe.")
             if v.get("tipo") == "intermitente" and dias_ate(v["data"]) < 3:
                 raise Erro("No contrato intermitente, a chamada precisa de 3 dias de antecedência.")
             novo.update(st=st, comb=combinado(b, s, uid, v))
@@ -545,8 +550,13 @@ def salva_vaga(b, uid, p):
         for w in s["candidaturas"]:
             if situ(s, uid, j, v, w) in ("aguardando", "aprovado"):
                 avisa(w, "Turno cancelado", f"{nome_emp(s, uid)} cancelou {v['titulo']}, {quando(v)}.", "/#t", "s" + j)
+        for (w,) in b.execute("SELECT trab FROM chamadas WHERE dono=? AND vaga=? AND st='chamado'", (uid, j)).fetchall():
+            avisa(w, "Chamada cancelada", f"{nome_emp(s, uid)} cancelou {v['titulo']}, {quando(v)}.", "/#t", "s" + j)
+        b.execute("UPDATE chamadas SET st='encerrada' WHERE dono=? AND vaga=? AND st='chamado'", (uid, j))
         v["st"] = "cancelada"
     else:
+        if pendentes(b, uid, j):
+            raise Erro("Há uma chamada da equipe esperando resposta. Espere ou cancele a vaga.")
         if ocupadas(s, uid, j, v) or v["st"] == "cancelada":
             raise Erro("Esta vaga não pode mais mudar.")
         q = n.get("vagas")
@@ -664,6 +674,150 @@ def nao_lidas(b, s, eu, fora):
     return r
 
 
+# ---------------------------------------------------------------- equipe registrada (contrato intermitente feito fora do app)
+def pendentes(b, d, j):
+    return b.execute("SELECT count(*) FROM chamadas WHERE dono=? AND vaga=? AND st='chamado' AND ate>?", (d, j, int(time.time() * 1000))).fetchone()[0]
+
+
+def prazo_resposta(v):
+    """Fim do próximo dia útil (segunda a sexta; feriados não são considerados), sem passar do começo do turno."""
+    n = agora() + timedelta(days=1)
+    while n.weekday() > 4:
+        n += timedelta(days=1)
+    ini = datetime.fromisoformat(f"{v['data']}T{v['inicio']}").replace(tzinfo=TZ)
+    return int(min(n.replace(hour=23, minute=59, second=59, microsecond=0), ini).timestamp() * 1000)
+
+
+def membro(b, d, w):
+    x = b.execute("SELECT * FROM equipe WHERE dono=? AND trab=?", (d, w)).fetchone()
+    return dict(x) if x else None
+
+
+def eq_convidar(b, s, eu, d):
+    w, funcao, valor = txt(d.get("w", ""), 40), txt(d.get("funcao", ""), 60, "função"), numero(d.get("valor"), "valor da hora", 1000)
+    if not any(situ(s, eu, j, v, w) in ("aprovado", "concluido") for j, v in s["vagas"].get(eu, {}).get("itens", {}).items()):
+        raise Erro("Convide quem já foi aprovado em um turno seu.")
+    m = membro(b, eu, w)
+    if m and m["st"] in ("convidado", "aceito"):
+        raise Erro("Esta pessoa já foi convidada.")
+    limite("g" + eu, 30, 86400)
+    b.execute("INSERT OR REPLACE INTO equipe(dono,trab,st,funcao,valor) VALUES(?,?,'convidado',?,?)", (eu, w, funcao, valor))
+    avisa(w, "Convite para a equipe", f"{nome_emp(s, eu)} quer você na equipe registrada, como {funcao}.", "/#t", "e" + eu)
+
+
+def eq_responder(b, s, eu, d):
+    dono = txt(d.get("d", ""), 40)
+    m = membro(b, dono, eu)
+    if not m or m["st"] != "convidado":
+        raise Erro("Este convite não vale mais.")
+    sim = d.get("sim") is True
+    b.execute("UPDATE equipe SET st=? WHERE dono=? AND trab=?", ("aceito" if sim else "recusado", dono, eu))
+    avisa(dono, "Resposta do convite", f"{nome_trab(s, eu)} " + ("aceitou entrar na equipe. Falta o contrato e o registro." if sim else "não quis entrar na equipe."), "/#e", "e" + eu)
+
+
+def eq_registro(b, s, eu, d):
+    """Cada lado confirma por si; as chamadas só abrem com as duas confirmações."""
+    dono, w = txt(d.get("d", ""), 40), txt(d.get("w", ""), 40)
+    m = membro(b, dono, w)
+    if eu not in (dono, w) or not m or m["st"] != "aceito":
+        raise Erro("Esta pessoa não está na equipe.")
+    c = "reg_emp" if eu == dono else "reg_trab"
+    if not m[c]:
+        b.execute(f"UPDATE equipe SET {c}=? WHERE dono=? AND trab=?", (hoje(), dono, w))
+        if eu == dono:
+            avisa(w, "Confirme seu registro", f"{nome_emp(s, eu)} informou que seu contrato e registro estão prontos. Confira e confirme.", "/#t", "e" + dono)
+        else:
+            avisa(dono, "Registro confirmado", f"{nome_trab(s, eu)} confirmou o contrato e o registro.", "/#e", "e" + w)
+
+
+def eq_sair(b, s, eu, d):
+    dono, w = txt(d.get("d", ""), 40), txt(d.get("w", ""), 40)
+    m = membro(b, dono, w)
+    if eu not in (dono, w) or not m or m["st"] not in ("convidado", "aceito"):
+        raise Erro("Esta pessoa não está na equipe.")
+    b.execute("DELETE FROM equipe WHERE dono=? AND trab=?", (dono, w))
+    b.execute("UPDATE chamadas SET st='encerrada' WHERE dono=? AND trab=? AND st='chamado'", (dono, w))
+    if eu == dono:
+        avisa(w, "Equipe encerrada", f"{nome_emp(s, eu)} tirou você da equipe no app.", "/#t", "e" + dono)
+    else:
+        avisa(dono, "Saída da equipe", f"{nome_trab(s, eu)} saiu da equipe no app.", "/#e", "e" + w)
+
+
+def eq_chamar(b, s, eu, d):
+    j, w = txt(d.get("j", ""), 40), txt(d.get("w", ""), 40)
+    v, m = s["vagas"].get(eu, {}).get("itens", {}).get(j), membro(b, eu, w)
+    if not v or v["st"] != "aberta" or v.get("tipo") != "intermitente":
+        raise Erro("A chamada só vale para turno intermitente aberto.")
+    if not m or m["st"] != "aceito" or not m["reg_emp"] or not m["reg_trab"]:
+        raise Erro("Falta confirmar o contrato e o registro desta pessoa.")
+    if dias_ate(v["data"]) < 3:
+        raise Erro("No contrato intermitente, a chamada precisa de 3 dias de antecedência.")
+    if v["valor"] / v["horas"] + 0.005 < m["valor"]:
+        raise Erro(f"O turno paga menos que o valor da hora combinado com esta pessoa (R$ {m['valor']:.2f}).".replace(".", ",", 1))
+    if situ(s, eu, j, v, w) in ("aguardando", "aprovado", "concluido"):
+        raise Erro("Esta pessoa já está neste turno ou se candidatou a ele.")
+    if b.execute("SELECT 1 FROM chamadas WHERE dono=? AND vaga=? AND trab=?", (eu, j, w)).fetchone():
+        raise Erro("Esta pessoa já foi chamada para este turno.")
+    if ocupadas(s, eu, j, v) + pendentes(b, eu, j) >= v["vagas"]:
+        raise Erro("Todas as posições já foram preenchidas ou aguardam resposta.")
+    b.execute("INSERT INTO chamadas VALUES(?,?,?,'chamado',?,?)", (eu, j, w, int(time.time() * 1000), prazo_resposta(v)))
+    avisa(w, "Chamada de " + nome_emp(s, eu), f"{v['titulo']}, {quando(v)}. Você pode aceitar ou recusar.", "/#t", "s" + j)
+
+
+def eq_atender(b, s, eu, d):
+    dono, j = txt(d.get("d", ""), 40), txt(d.get("j", ""), 40)
+    x = b.execute("SELECT * FROM chamadas WHERE dono=? AND vaga=? AND trab=? AND st='chamado'", (dono, j, eu)).fetchone()
+    v = s["vagas"].get(dono, {}).get("itens", {}).get(j)
+    ms = int(time.time() * 1000)
+    if not x or not v or v["st"] != "aberta" or x["ate"] <= ms:
+        raise Erro("Esta chamada não vale mais.")
+    sim = d.get("sim") is True
+    if sim:
+        if ocupadas(s, dono, j, v) >= v["vagas"]:
+            raise Erro("Todas as posições já foram preenchidas.")
+        c = s["candidaturas"].setdefault(eu, {"itens": {}})
+        c["itens"][j] = {"dono": dono, "em": ms, "msg": "", "st": "ativa", "aceite": ms}
+        v.setdefault("trab", {})[eu] = {"st": "aprovado", "comb": combinado(b, s, dono, v), "acW": {"nome": s["perfis"].get(eu, {}).get("nome", ""), "cpf": ident(b, eu).get("cpf") or ""}}
+        grava(b, "candidaturas", eu, c)
+        grava(b, "vagas", dono, s["vagas"][dono])
+    b.execute("UPDATE chamadas SET st=? WHERE dono=? AND vaga=? AND trab=?", ("aceita" if sim else "recusada", dono, j, eu))
+    # recusar é direito de quem trabalha: não muda nota nem histórico
+    avisa(dono, "Chamada aceita" if sim else "Chamada recusada", f"{nome_trab(s, eu)}: {v['titulo']}, {quando(v)}." + ("" if sim else " Você pode chamar outra pessoa."), f"/#m-{j}", f"c{j}{eu}")
+
+
+EQ = {"convidar": eq_convidar, "responder": eq_responder, "registro": eq_registro, "sair": eq_sair, "chamar": eq_chamar, "atender": eq_atender}
+
+
+def ve_equipe(b, s, eu, fora):
+    if not EQUIPE or not eu:
+        return {"on": EQUIPE, "gente": [], "chamadas": []}
+    ms, outro = int(time.time() * 1000), lambda x: x["trab"] if x["dono"] == eu else x["dono"]
+    gente = [{"d": x["dono"], "w": x["trab"], "st": x["st"], "funcao": x["funcao"], "valor": x["valor"], "regE": x["reg_emp"], "regT": x["reg_trab"],
+              "nome": nome_trab(s, x["trab"]) if x["dono"] == eu else nome_emp(s, x["dono"])}
+             for x in b.execute("SELECT * FROM equipe WHERE dono=? OR trab=?", (eu, eu)) if outro(x) not in fora]
+    ch = [{"d": x["dono"], "j": x["vaga"], "w": x["trab"], "ate": x["ate"], "st": "vencida" if x["st"] == "chamado" and x["ate"] <= ms else x["st"]}
+          for x in b.execute("SELECT * FROM chamadas WHERE dono=? OR trab=?", (eu, eu)) if outro(x) not in fora]
+    return {"on": True, "gente": gente, "chamadas": ch}
+
+
+@app.post("/api/equipe")
+def api_equipe():
+    d = corpo()
+    f = EQ.get(d.get("acao")) if isinstance(d.get("acao"), str) else None
+    if not EQUIPE or not f:
+        raise Erro("Esta função ainda não está ligada.", 404)
+    with banco(True) as b:
+        u = usuario(b)
+        eu = u["id"]
+        limite("w" + eu, 120, 60)
+        outro = next((x for x in (d.get("w"), d.get("d")) if isinstance(x, str) and x and x != eu), "")
+        o = b.execute("SELECT suspenso FROM usuarios WHERE id=?", (outro,)).fetchone()
+        if d["acao"] != "sair" and (not o or o[0] or bloq(b, eu, outro)):
+            raise Erro("Não é possível fazer isso com esta conta.")
+        f(b, tudo(b), eu, d)
+        return jsonify(estado(b, u))
+
+
 # ---------------------------------------------------------------- o que cada pessoa pode ver
 def estado(b, u):
     s = tudo(b)
@@ -734,7 +888,7 @@ def estado(b, u):
     meu = {"cpf": f"***.{i['cpf'][3:6]}.{i['cpf'][6:9]}-**" if i.get("cpf") else "", "cnpj": i.get("cnpj") or "", "resp": i.get("resp") or "", "razao": i.get("razao") or "", "cnpjOk": bool(i.get("cnpj_ok")),
            "verif": i.get("verif", "nao"), "motivo": i.get("motivo", ""), "falta": bool(u and email_ligado() and not u["confirmado"])}
     return {"S": r, "id": meu, "eu": eu, "email": u["email"] if u else None, "admin": bool(u and u["admin"]), "bloqueados": meus, "recupera": email_ligado(),
-            "push": VAPID_PUB, "conv": nao_lidas(b, s, eu, blk | susp) if eu else []}
+            "push": VAPID_PUB, "equipe": ve_equipe(b, s, eu, blk | susp), "conv": nao_lidas(b, s, eu, blk | susp) if eu else []}
 
 
 # ---------------------------------------------------------------- API
@@ -1064,6 +1218,8 @@ def api_excluir():
         b.execute("DELETE FROM bloqueios WHERE de=? OR para=?", (uid, uid))
         b.execute("DELETE FROM denuncias WHERE de=?", (uid,))
         b.execute("DELETE FROM push WHERE uid=?", (uid,))
+        b.execute("DELETE FROM equipe WHERE dono=? OR trab=?", (uid, uid))
+        b.execute("DELETE FROM chamadas WHERE dono=? OR trab=?", (uid, uid))
         b.execute("DELETE FROM mensagens WHERE dono=? OR trab=?", (uid, uid))
         b.execute("DELETE FROM lidas WHERE uid=? OR dono=? OR trab=?", (uid, uid, uid))
         b.execute("DELETE FROM identidade WHERE uid=?", (uid,))

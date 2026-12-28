@@ -10,7 +10,7 @@
 
 ## Decisões em aberto
 
-- Cidade e setor do lançamento
+- Regras da convenção coletiva da cidade de lançamento: piso, domingos e contrato intermitente
 - Se o app vai gerar o contrato intermitente
 - Como conferir a agência de trabalho temporário
 - Se o app vai barrar valor por hora abaixo do mínimo

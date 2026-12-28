@@ -3,6 +3,7 @@ import base64, json, os, tempfile, unittest
 
 from unittest import mock
 
+os.environ["EQUIPE"] = "1"
 os.environ["DADOS_DIR"] = tempfile.mkdtemp(prefix="escala-teste-")
 for k in ("SMTP_HOST", "PRODUCAO", "ADMIN_EMAIL"):
     os.environ.pop(k, None)
@@ -230,6 +231,112 @@ class Avisos(Base):
         self.bia.ok("/api/sair", endpoint=self.bia.sub["endpoint"])
         server.entrega(self.bia.id, {"titulo": "t"}, False)
         self.assertEqual(self.avisos(self.bia), [])
+
+
+class Equipe(Base):
+    def setUp(self):
+        super().setUp()
+        self.cand(self.ana)
+        self.emp.salva("vagas", self.j, {"trab": {self.ana.id: {"st": "aprovado"}}})
+        self.t = self.inter()
+
+    def inter(self, dias=5, **m):
+        from datetime import timedelta
+        return self.publica(tipo="intermitente", data=(server.agora() + timedelta(days=dias)).date().isoformat(), **m)
+
+    def eq(self, p, acao, **d):
+        return p.post("/api/equipe", acao=acao, **d).status_code
+
+    def monta(self, valor=15):
+        self.assertEqual(self.eq(self.emp, "convidar", w=self.ana.id, funcao="Caixa", valor=valor), 200)
+        self.assertEqual(self.eq(self.ana, "responder", d=self.emp.id, sim=True), 200)
+        for p in (self.emp, self.ana):
+            self.assertEqual(self.eq(p, "registro", d=self.emp.id, w=self.ana.id), 200)
+
+    def chamar(self, j=None, p=None):
+        return self.eq(self.emp, "chamar", j=j or self.t, w=(p or self.ana).id)
+
+    def test_so_convida_quem_foi_aprovado(self):
+        self.assertEqual(self.eq(self.emp, "convidar", w=self.bia.id, funcao="x", valor=10), 400)
+        self.assertEqual(self.eq(self.ana, "convidar", w=self.bia.id, funcao="x", valor=10), 400)
+
+    def test_chamada_exige_as_duas_confirmacoes(self):
+        self.assertEqual(self.chamar(), 400)
+        self.eq(self.emp, "convidar", w=self.ana.id, funcao="Caixa", valor=15)
+        self.assertEqual(self.eq(self.emp, "registro", d=self.emp.id, w=self.ana.id), 400)
+        self.assertEqual(self.eq(self.bia, "responder", d=self.emp.id, sim=True), 400)
+        self.eq(self.ana, "responder", d=self.emp.id, sim=True)
+        self.eq(self.emp, "registro", d=self.emp.id, w=self.ana.id)
+        self.eq(self.emp, "registro", d=self.emp.id, w=self.ana.id)  # a empresa não confirma pela pessoa
+        self.assertEqual(self.eq(self.bia, "registro", d=self.emp.id, w=self.ana.id), 400)
+        self.assertEqual(self.chamar(), 400)
+        self.eq(self.ana, "registro", d=self.emp.id, w=self.ana.id)
+        self.assertEqual(self.chamar(), 200)
+
+    def test_aceitar_gera_combinado(self):
+        self.monta()
+        self.avisos(self.ana)  # esvazia a fila antes de ligar os aparelhos
+        self.ana.liga(), self.emp.liga()
+        self.assertEqual(self.chamar(), 200)
+        self.assertEqual(self.avisos(self.ana)[0]["titulo"], "Chamada de Mercado")
+        self.assertEqual(self.eq(self.bia, "atender", d=self.emp.id, j=self.t, sim=True), 400)
+        self.assertEqual(self.eq(self.ana, "atender", d=self.emp.id, j=self.t, sim=True), 200)
+        self.assertEqual(self.avisos(self.emp)[0]["titulo"], "Chamada aceita")
+        S = self.emp.c.get("/api/estado").get_json()["S"]
+        x = S["vagas"][self.emp.id]["itens"][self.t]["trab"][self.ana.id]
+        self.assertEqual((x["st"], x["comb"]["tipo"], len(x["acW"]["cpf"])), ("aprovado", "intermitente", 11))
+        self.assertTrue(S["candidaturas"][self.ana.id]["itens"][self.t]["aceite"])
+        self.assertEqual(self.eq(self.ana, "atender", d=self.emp.id, j=self.t, sim=True), 400)
+
+    def test_recusar_libera_a_posicao(self):
+        self.monta()
+        self.cand2 = self.bia.salva("candidaturas", self.t, {"dono": self.emp.id, "msg": ""})
+        self.chamar()
+        aprova = lambda: self.emp.post("/api/salvar", col="vagas", p={"itens": {self.t: {"trab": {self.bia.id: {"st": "aprovado"}}}}}).status_code
+        self.assertEqual(aprova(), 400)  # posição reservada para quem foi chamado
+        self.assertEqual(self.eq(self.ana, "atender", d=self.emp.id, j=self.t, sim=False), 200)
+        self.assertEqual(aprova(), 200)
+
+    def test_travas_da_chamada(self):
+        self.monta(valor=21)
+        self.assertEqual(self.chamar(), 400)  # turno paga 20 por hora
+        self.assertEqual(self.chamar(self.inter(valor=105)), 200)
+        self.assertEqual(self.chamar(self.publica(valor=200)), 400)  # não é intermitente
+        t = self.inter(valor=200)
+        with mock.patch.object(server, "dias_ate", lambda d: 2):
+            self.assertEqual(self.chamar(t), 400)
+
+    def test_vencida_cancelada_bloqueada_e_saida(self):
+        self.monta()
+        self.chamar()
+        with server.banco(True) as b:
+            b.execute("UPDATE chamadas SET ate=1")
+        self.assertEqual(self.eq(self.ana, "atender", d=self.emp.id, j=self.t, sim=True), 400)
+        t = self.inter()
+        self.chamar(t)
+        self.emp.salva("vagas", t, {"st": "cancelada"})
+        self.assertEqual(self.eq(self.ana, "atender", d=self.emp.id, j=t, sim=True), 400)
+        t = self.inter()
+        self.chamar(t)
+        self.ana.ok("/api/bloquear", id=self.emp.id)
+        self.assertEqual(self.eq(self.ana, "atender", d=self.emp.id, j=t, sim=True), 400)
+        self.assertEqual(self.eq(self.ana, "sair", d=self.emp.id, w=self.ana.id), 200)
+        self.ana.ok("/api/bloquear", id=self.emp.id, desfazer=True)
+        self.assertEqual(self.chamar(self.inter()), 400)
+
+    def test_terceiro_nao_ve_e_desligada_nao_funciona(self):
+        self.monta()
+        self.assertEqual(self.bia.c.get("/api/estado").get_json()["equipe"]["gente"], [])
+        with mock.patch.object(server, "EQUIPE", False):
+            self.assertEqual(self.chamar(), 404)
+            self.assertEqual(self.emp.c.get("/api/estado").get_json()["equipe"], {"on": False, "gente": [], "chamadas": []})
+
+    def test_prazo_e_o_proximo_dia_util(self):
+        from datetime import datetime
+        for hoje, fim in (("2026-12-28", "2026-12-29"), ("2027-01-01", "2027-01-04"), ("2027-01-02", "2027-01-04")):
+            with mock.patch.object(server, "agora", lambda h=hoje: datetime.fromisoformat(h + "T10:00").replace(tzinfo=server.TZ)):
+                p = server.prazo_resposta({"data": "2027-02-01", "inicio": "08:00"})
+            self.assertEqual(datetime.fromtimestamp(p / 1000, server.TZ).isoformat()[:16], fim + "T23:59")
 
 
 class Cifra(unittest.TestCase):

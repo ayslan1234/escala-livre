@@ -10,6 +10,7 @@
 - **Currículo:** a empresa confirma habilidades a cada turno concluído.
 - **Conversa:** só entre a empresa e quem se candidatou à vaga. Fecha com recusa, desistência, bloqueio ou cancelamento.
 - **Avisos no celular:** candidatura, aprovação, recusa, mensagem, desistência, cancelamento, conclusão, pagamento e turno novo na cidade.
+- **Equipe registrada (em teste, desligada por padrão):** convite, confirmação de registro pelos dois lados e chamada por turno intermitente.
 - **Privacidade:** o telefone só aparece depois da aprovação; o CPF, só depois do aceite; o texto da mensagem não vai no aviso.
 
 ## Regras em vigor

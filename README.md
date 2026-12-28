@@ -41,6 +41,7 @@ from wsgi import application
 | `RESPONSAVEL`, `CONTATO_EMAIL` | Aparecem na política de privacidade e nos termos. Preencha antes de abrir |
 | `ADMIN_EMAIL`, `ADMIN_SENHA` | Cria a conta que analisa denúncias (senha de 8 letras ou mais) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_SENHA`, `SMTP_DE` | Liga a confirmação de e-mail e o "Esqueci a senha". Sem isso, qualquer e-mail é aceito |
+| `EQUIPE=1` | Liga a equipe registrada (passo 8). Deixe desligada no ar até a revisão jurídica |
 | `ANDROID_PACOTE`, `ANDROID_SHA256` | Ligam o site ao app Android (passo 3) |
 
 Nunca coloque senhas dentro do código. Faça cópia de segurança todo dia:
@@ -94,6 +95,12 @@ O combinado e o recibo são modelos iniciais, sem revisão jurídica. Peça a re
 - **Chave:** o servidor cria `push.pem` em `DADOS_DIR`. Guarde junto com o banco: sem ela, todos precisam ligar os avisos de novo. Preencha `CONTATO_EMAIL`, que é enviado aos serviços de notificação.
 - **App Android:** antes do `bubblewrap build`, confira `"enableNotifications": true` no `twa-manifest.json`.
 - **Hospedagem:** o envio usa tarefas em segundo plano e acesso a `fcm.googleapis.com`, `*.push.apple.com`, `updates.push.services.mozilla.com` e `*.notify.windows.com`. Confirme se a sua permite. Prefira Docker.
+
+## 8. Equipe registrada (em teste, desligada)
+
+Para testar no computador, ligue com `EQUIPE=1` (PowerShell: `$env:EQUIPE="1"; python server.py`).
+
+A empresa convida quem já foi aprovado, os dois confirmam que o contrato intermitente e o registro foram feitos **fora do app**, e as chamadas abrem. A chamada exige 3 dias, vale até o fim do próximo dia útil (o app não conhece feriados) e pode ser recusada sem mudar a nota. O app não gera o contrato, não confere o registro e não compara o valor com o piso.
 
 ## O que o app não faz
 
