@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Escala Livre</title>
+<meta name="claude:search" content="Portal de trabalho por turno, tipo marketplace de bicos e diárias. O empregador escolhe o tipo de contratação, e cada turno tem combinado aceito pelos dois e recibo. A página inicial tem busca por cargo e cidade; a lista tem filtros e detalhes da vaga ao lado. O empregador publica vagas e aprova candidatos; o trabalhador controla turnos, ganhos e currículo. Visual de portal de empregos em azul-céu, azul-marinho e laranja.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Portal de empregos: herói com busca dupla, faixas chapadas, lista com filtros e detalhe ao lado */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a1624);--card:light-dark(#fff,#13243a);--ink:light-dark(#0c2340,#eef6fc);--mut:light-dark(#4c6075,#a9bdd0);--line:light-dark(#cbdbe7,#2c435d);--soft:light-dark(#e2f3fd,#1b3350);--am:#6cc5f5;--pt:#0c2340;--red:light-dark(#b93407,#ff9a6b);--btn:#c23a08;--ok:light-dark(#17693a,#7fd79f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Public Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.preco,.num{font-weight:800;line-height:1.15;margin:0;letter-spacing:-.01em}h1{font-size:32px}h2{font-size:24px}h3{font-size:19px}p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.b{min-height:46px;padding:10px 18px;border-radius:5px;font-weight:700;background:var(--btn);color:#fff}
+.b.s{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}.b.k{background:var(--pt);color:#fff;box-shadow:inset 0 0 0 1px #fff3}
+.b:disabled{opacity:.5;cursor:default}a.b{display:inline-flex;align-items:center;text-decoration:none}.lk{min-height:44px;font-weight:700;text-decoration:underline;text-underline-offset:3px;padding:6px 2px;color:inherit}
+.w{max-width:1160px;margin:auto;padding-inline:16px;width:100%}.m{color:var(--mut)}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sb{justify-content:space-between}
+.pre{white-space:pre-line;overflow-wrap:anywhere}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--bg);border-bottom:1px solid var(--line)}
+header .w{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-block:10px;flex-wrap:wrap}
+header b{font-weight:800;font-size:22px;letter-spacing:-.02em}
+.papel{display:flex;border-radius:5px;box-shadow:inset 0 0 0 2px var(--pt),0 0 0 1px var(--line);overflow:hidden}
+.papel button{min-height:44px;padding:6px 13px;font-weight:700;font-size:15px}.papel [aria-pressed=true]{background:var(--pt);color:#fff}
+#aviso{background:var(--pt);color:#fff;font-size:14px}#aviso .w{display:flex;flex-wrap:wrap;gap:2px 16px;align-items:center;padding-block:4px}#aviso .lk{color:var(--am)}#aviso:empty{display:none}
+nav{background:var(--pt)}nav .w{display:flex;gap:4px}
+nav button{min-height:48px;padding:8px 14px;color:#fff;font-weight:600;display:flex;align-items:center;gap:8px}nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+nav [aria-current]{box-shadow:inset 0 -4px var(--am)}
+@media(max-width:760px){body{padding-bottom:calc(66px + env(safe-area-inset-bottom,0px))}nav{position:fixed;inset:auto 0 0;z-index:5;padding-bottom:env(safe-area-inset-bottom,0px)}nav .w{padding-inline:2px;gap:0}nav button{flex:1;flex-direction:column;justify-content:center;gap:2px;font-size:13px;min-height:62px;padding:4px 0}nav [aria-current]{box-shadow:inset 0 4px var(--am)}}
+</style>
+<header><div class="w"><b>Escala Livre</b><div class="row"><div class="papel" role="group" aria-label="Modo de uso"><button id="p-t" data-a="papel" data-v="t">Trabalhar</button><button id="p-e" data-a="papel" data-v="e">Contratar</button></div><button id="conta" class="lk" data-a="conta" hidden>Entrar</button></div></div></header>
+<nav aria-label="Seções"><div class="w" id="nav"></div></nav>
+<div id="aviso"></div>
+
+<style>
+.heroi{background:var(--am);color:var(--pt);position:relative;overflow:hidden}
+.heroi .w{position:relative;padding-block:clamp(26px,5vw,60px) clamp(150px,24vw,230px)}
+.heroi h1{font-size:clamp(36px,7vw,60px);line-height:1.03;max-width:13em}.heroi p{font-size:18px;margin-top:10px;max-width:36em}
+.heroi>svg{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:max(100%,1200px);height:clamp(140px,22vw,220px)}
+.busca{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:12px;align-items:end;background:var(--card);color:var(--ink);padding:16px;border-radius:6px;margin-top:22px;box-shadow:0 6px 0 #0c234022}
+@media(max-width:700px){.busca{grid-template-columns:minmax(0,1fr)}}
+input,select,textarea{width:100%;min-height:46px;padding:10px 12px;font-size:16px;border:1.5px solid light-dark(#6d8296,#5c7690);border-radius:4px;background:var(--card)}
+textarea{min-height:104px;resize:vertical}label,.lb{display:grid;gap:5px;font-weight:600}
+.faixa{padding-block:clamp(30px,5vw,54px)}.faixa.f{background:var(--soft)}.faixa h2{font-size:28px;margin-bottom:16px}
+.areas{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:14px}@media(min-width:761px){.areas{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.area{padding:0;text-align:left;border-radius:6px;overflow:hidden;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line)}.area svg{display:block;width:100%;height:auto;background:var(--am)}.area span{display:block;padding:12px 14px}.area b{display:block;line-height:1.25}
+.passos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 40px}.passos ol{margin:10px 0 0;padding-left:22px;display:grid;gap:10px}
+footer{background:var(--pt);color:#fff;padding-block:26px;font-size:15px}footer .row{gap:4px 22px}footer a{color:#fff;min-height:44px;display:inline-flex;align-items:center}
+</style>
+<main id="app"></main>
+<footer id="rodape"><div class="w"><p><b>Escala Livre</b>. O pagamento é combinado e feito direto entre empresa e trabalhador. Versão 6.</p><div class="row" id="legais" hidden><a href="/privacidade">Privacidade</a><a href="/termos">Termos de uso</a><a href="/excluir-conta">Excluir conta</a></div></div></footer>
+
+<style>
+.pag{padding-block:24px 48px}.top{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-bottom:16px}
+.lay{display:grid;gap:20px;align-items:start}@media(min-width:760px){.lay{grid-template-columns:230px minmax(0,1fr)}}@media(min-width:1060px){.lay{grid-template-columns:220px minmax(0,1fr) minmax(0,1.15fr)}}
+.filtros{display:grid;gap:14px;background:var(--soft);padding:16px;border-radius:6px}.filtros{display:block;padding:8px 16px}.filtros[open]{padding-bottom:16px}.filtros label{margin-top:12px}summary{font-weight:700;min-height:44px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary::after{content:'';width:10px;height:10px;border:solid;border-width:0 3px 3px 0;transform:rotate(45deg);margin-right:6px}[open]>summary::after{transform:rotate(225deg)}
+#det{display:none}@media(min-width:1060px){#det{display:grid;gap:16px;border:1.5px solid var(--line);border-radius:6px;padding:20px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}}
+.grade{display:grid;gap:12px}.grade.g2{grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
+.vaga{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;text-align:left;padding:16px;border-radius:6px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line);width:100%;align-content:start}
+.vaga:hover,.vaga[aria-current]{box-shadow:inset 0 0 0 2.5px var(--ink)}.vaga[aria-current]{background:var(--soft)}.vaga h3{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:2px}.vaga>.tudo{grid-column:1/-1}.vaga .v{text-align:right;font-size:14px}.vaga .v b{display:block;font-size:22px;font-weight:800;line-height:1.1;white-space:nowrap}
+.preco{font-size:46px;line-height:.9;white-space:nowrap;display:inline-flex;align-items:flex-start}.preco small{font-size:18px;line-height:1.1;margin-right:4px}.preco sup{font-size:20px;line-height:1.1}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.c{font-size:14px;font-weight:600;padding:3px 9px;border-radius:4px;background:var(--soft);color:var(--ink)}.vaga[aria-current] .c:not(.tem){background:var(--card)}.c.tem{background:var(--ok);color:var(--bg)}
+button.c{min-height:44px;padding-inline:12px}button.c[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.st{font-weight:700;font-size:15px}.st.r{color:var(--red)}.st.g{color:var(--ok)}
+.linha{border-top:1.5px solid var(--line);padding:14px 0;display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center}.linha>div:first-child{flex:1 1 220px}
+section.bl{margin-top:32px}section.bl>h2{margin-bottom:10px}
+.vazio{background:var(--soft);border-radius:6px;padding:26px 20px;display:grid;gap:12px;justify-items:start}
+.placar{background:var(--am);color:var(--pt);border-radius:6px;padding:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:18px;align-items:end}
+.placar>:first-child{grid-column:1/-1}.placar .preco{font-size:clamp(60px,17vw,100px);letter-spacing:-.04em}.placar .preco small{font-size:26px}.placar .preco sup{font-size:.36em}.placar .num{font-size:clamp(20px,5.6vw,28px);display:block}.placar>:first-child>b{display:block;margin-top:6px}
+.meses{display:grid;gap:8px}.mes{display:grid;grid-template-columns:44px minmax(0,1fr) 92px;gap:10px;align-items:center}.mes i{display:block;height:26px;background:var(--am);border-radius:3px;min-width:3px}.mes b{text-align:right}
+.duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:0 40px}
+dialog{width:min(640px,100%);max-width:100%;max-height:92dvh;margin:auto auto 0;border:0;border-radius:12px 12px 0 0;padding:0;background:var(--card);color:var(--ink);overflow:auto}@media(min-width:700px){dialog{margin:auto;border-radius:8px}}
+dialog::backdrop{background:#000a}
+.dt{position:sticky;top:0;background:var(--am);color:var(--pt);display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;z-index:1}.dt button{min-width:44px;min-height:44px;font-size:28px;line-height:1}
+.dc{padding:18px 16px 26px;display:grid;gap:16px}
+form{display:grid;gap:14px}.par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label.ck{display:flex;gap:10px;align-items:center;min-height:44px}.ck input{width:22px;min-height:22px;height:22px;accent-color:var(--btn);flex:none}
+.info{border-top:1.5px solid var(--line);padding-top:14px}.info h3{margin-bottom:8px}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px}dt{color:var(--mut)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.tipos{display:grid;gap:8px;border:0;padding:0;margin:0}.tipos legend{font-weight:600;padding:0;margin-bottom:5px}.tipo{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 12px;padding:14px;border-radius:6px;box-shadow:inset 0 0 0 1.5px var(--line);cursor:pointer}.tipo:has(:checked){box-shadow:inset 0 0 0 2.5px var(--ink);background:var(--soft)}.tipo input{width:22px;min-height:22px;height:22px;accent-color:var(--btn)}.tipo span{grid-column:2;font-weight:400;font-size:15px}
+.nota{background:var(--soft);border-radius:6px;padding:14px;font-size:15px}.nota.al{box-shadow:inset 0 0 0 2px var(--red)}
+.papelada{border:1.5px solid var(--line);border-radius:6px;padding:16px;display:grid;gap:12px}
+.selo{display:inline-block;font-size:14px;font-weight:700;padding:3px 9px;border-radius:4px;background:var(--pt);color:#fff;box-shadow:0 0 0 1px #fff3}
+.docimg{width:100%;height:auto;border-radius:6px}
+@media print{body>*:not(dialog){display:none!important}dialog{position:static;max-height:none;width:100%;margin:0;box-shadow:none}.dt button,.semimp{display:none!important}:root{color-scheme:light!important}}
+.cand{border-top:1.5px solid var(--line);padding-top:14px;display:grid;gap:8px}
+#toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:6px;font-weight:600;z-index:99;pointer-events:none;width:max-content;max-width:90vw}#toast:empty{display:none}
+</style>
+<dialog id="dlg" aria-labelledby="dtit"></dialog><div id="toast" role="status" popover="manual"></div>
+
+<script>
+{
+const $=i=>document.getElementById(i), app=$('app'), dlg=$('dlg');
+const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nrm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+const num=v=>{let s=String(v).replace(/[^\d.,]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return +s||0};
+const brl=v=>(+v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const dec=v=>(+v||0).toLocaleString('pt-BR',{maximumFractionDigits:1});
+const preco=v=>{const [a,b]=(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2}).split(',');return `<span class="preco"><small>R$</small>${a}<sup>,${b}</sup></span>`};
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const dia=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)}, hoje=()=>dia(0);
+const dt=s=>{if(s===hoje())return 'Hoje';if(s===dia(1))return 'Amanhã';const d=new Date(s+'T12:00');return isNaN(d)?'':d.toLocaleDateString('pt-BR',{weekday:'short',day:'numeric',month:'short'}).replace(/\./g,'')};
+const hm=t=>new Date(t).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const SUG=['Operação de caixa','Atendimento ao cliente','Reposição de estoque','Limpeza','Cozinha','Garçom','Entrega','Carga e descarga','Vendas','Organização'];
+const ls={g(k){try{return localStorage.getItem(k)}catch{return null}},s(k,v){try{localStorage.setItem(k,v)}catch{}}};
+
+let S={perfis:{},vagas:{},candidaturas:{}}, me=null, demo=false, db=null, papel=ls.g('tl-papel')==='e'?'e':'t', aba='inicio', M=null, chips=[];
+const API='api' in document.documentElement.dataset;
+const AREAS=['Supermercado','Restaurante e eventos','Loja','Limpeza','Carga e entrega','Outros'];
+const TP={temporario:['Temporário por agência','A agência de trabalho temporário contrata e registra. Para cobrir ausência ou aumento de demanda.','Quem contrata e registra você é a agência. Confira o contrato com ela antes do turno.'],
+ intermitente:['Carteira assinada, intermitente','A empresa registra a pessoa e paga pelas horas trabalhadas. A chamada sai com 3 dias de antecedência.','A empresa registra sua carteira e paga pelas horas trabalhadas. Você pode recusar cada chamada.'],
+ autonomo:['Freela autônomo','Para serviço avulso, feito com independência. Em função fixa, com horário e chefia, o risco de virar vínculo é maior.','Serviço avulso, sem carteira assinada. Você escolhe se aceita cada turno.']};
+const MOT=['Cobrir ausência de funcionário','Aumento temporário de demanda'];
+const tpn=t=>TP[t]?.[0]||'Não informado';
+const F0=()=>({q:'',loc:'',tipo:'',area:'',hab:'',min:'',desde:'',ordem:'match'});
+let F=F0(),sel=null,conta={},carregando=true,lento=false,soLeitura=false;
+
+/* ---------- dados ---------- */
+const merge=(a,b)=>{const o={...a};for(const k in b)o[k]=b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])?merge(o[k]&&typeof o[k]==='object'&&!Array.isArray(o[k])?o[k]:{},b[k]):b[k];return o};
+let fila=Promise.resolve();
+// Cada pessoa só grava no próprio documento: a vaga e as decisões são do empregador, a candidatura é do trabalhador.
+function salvar(col,p){
+  if(demo){S[col]={...S[col],[me]:merge(S[col][me]||{},p)};ls.s('el-demo',JSON.stringify(S));render();return Promise.resolve(true)}
+  if(API)return chama('/api/salvar',{col,p});
+  if(!db||!me){toast('Não foi possível salvar agora.');return Promise.resolve(false)}
+  const r=db.doc(col+'/'+me);
+  const x=fila.then(async()=>{const s=await r.get();if(s.exists)await r.update(p);else if(s.metadata.fromCache)throw{code:'unavailable'};else await r.set(p);return true})
+   .catch(er=>{toast(er?.code==='invalid_argument'?'Você tem acesso só de leitura. Peça ao dono do app para liberar.':er?.code==='quota_exceeded'?'O espaço do app está cheio.':'Não salvou. Confira a conexão e tente de novo.');return false});
+  fila=x;return x}
+// Versão com servidor: toda resposta traz o estado que esta pessoa pode ver.
+let ult='';
+function recebe(t){const mudou=t!==ult;ult=t;const d=JSON.parse(t);S=d.S;me=d.eu;conta=d;carregando=lento=false;if(mudou)render()}
+async function chama(u,b){try{const x=await fetch(u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});const t=await x.text();let d;try{d=JSON.parse(t)}catch{throw 0}
+  if(!x.ok){if(x.status===401&&me&&u==='/api/salvar')puxa();return toast(d.erro||'Não deu certo. Tente de novo.')}if(d.S)recebe(t);return d}catch{if(b)toast('Sem conexão com o servidor. Tente de novo.');else if(!lento){lento=true;carregando=false;render()}return false}}
+const puxa=()=>chama('/api/estado');
+const P=i=>S.perfis[i]||{}, nome=i=>P(i).nome||'Sem nome', emp=i=>P(i).emp?.nome||P(i).nome||'Empresa';
+const vagas=()=>Object.entries(S.vagas).flatMap(([d,x])=>Object.entries(x.itens||{}).map(([id,v])=>({...v,id,dono:d})));
+const vaga=(d,id)=>{const v=S.vagas[d]?.itens?.[id];return v&&{...v,id,dono:d}};
+const cand=(w,id)=>S.candidaturas[w]?.itens?.[id];
+function sit(v,w){const t=v.trab?.[w],c=cand(w,v.id);
+  if(t?.st==='concluido')return t.pagoEm?'pago':'areceber';
+  if(c?.st==='desistiu')return 'desistiu';if(v.st==='cancelada')return 'cancelada';
+  if(t?.st==='aprovado')return 'aprovado';if(t?.st==='recusado')return 'recusado';return c?'aguardando':''}
+const ST={pago:['Pago','g'],areceber:['Concluído, pagamento pendente','r'],desistiu:['Desistiu',''],cancelada:['Vaga cancelada',''],aprovado:['Confirmado','g'],recusado:['Não selecionado',''],aguardando:['Aguardando resposta','']};
+const stt=s=>ST[s]?`<span class="st ${ST[s][1]}">${ST[s][0]}</span>`:'';
+const cands=v=>Object.keys(S.candidaturas).filter(w=>cand(w,v.id)?.dono===v.dono);
+const ocup=v=>v.dono!==me&&v.ocup!=null?v.ocup:cands(v).filter(w=>['aprovado','areceber','pago'].includes(sit(v,w))).length;
+const aberta=v=>v.st!=='cancelada'&&v.data>=hoje()&&ocup(v)<v.vagas;
+const hist=w=>vagas().filter(v=>v.trab?.[w]?.st==='concluido'&&cand(w,v.id)).map(v=>({v,t:v.trab[w]})).sort((a,b)=>b.v.data.localeCompare(a.v.data));
+function adq(w){const m={};for(const {t} of hist(w))for(const h of t.habs||[]){const k=nrm(h);(m[k]??={n:0,h}).n++}return Object.values(m).sort((a,b)=>b.n-a.n)}
+const sabe=w=>new Set([...(P(w).habs||[]),...adq(w).map(x=>x.h)].map(nrm));
+const bate=(v,w)=>{const s=sabe(w);return (v.habs||[]).filter(h=>s.has(nrm(h))).length};
+const media=l=>{l=l.filter(Boolean);return l.length?`Nota ${dec(l.reduce((a,b)=>a+b,0)/l.length)} (${l.length} ${l.length>1?'avaliações':'avaliação'})`:'Ainda sem avaliação'};
+const notaT=w=>media(hist(w).map(x=>x.t.nota));
+const notaE=d=>P(d).emp?.nt?(P(d).emp.nt[0]?`Nota ${dec(P(d).emp.nt[1])} (${P(d).emp.nt[0]} ${P(d).emp.nt[0]>1?'avaliações':'avaliação'})`:'Ainda sem avaliação'):media(vagas().filter(v=>v.dono===d).flatMap(v=>cands(v).filter(w=>v.trab?.[w]?.st==='concluido').map(w=>cand(w,v.id).nota)));
+
+/* ---------- combinado, recibo e repetição ---------- */
+const difD=(a,b)=>Math.abs(new Date(a+'T12:00')-new Date(b+'T12:00'))/864e5;
+const repete=(v,w)=>vagas().filter(x=>x.dono===v.dono&&x.id!==v.id&&difD(x.data,v.data)<=14&&/aprovado|areceber|pago/.test(sit(x,w))).length;
+const avisoRep=(v,w)=>{const n=/intermitente|temporario/.test(v.tipo)?0:repete(v,w);return n?`<p class="nota al"><b>${e(nome(w))} já tem ${n} turno${n>1?'s':''} com você perto dessa data.</b> Chamar a mesma pessoa com frequência aumenta o risco de vínculo de emprego. Considere outra pessoa ou outro tipo de contratação.</p>`:''};
+const combDe=v=>({tipo:v.tipo||'',titulo:v.titulo,desc:v.desc,valor:v.valor,horas:v.horas,data:v.data,inicio:v.inicio,agencia:v.agencia||'',motivo:v.motivo||'',local:[v.end,v.cidade].filter(Boolean).join(', '),emp:emp(v.dono),em:Date.now()});
+const fcnpj=c=>String(c||'').replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/,'$1.$2.$3/$4-$5'),fcpf=c=>String(c||'').replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4');
+const br=d=>String(d||'').split('-').reverse().join('/'), dh=t=>new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+function papelada(v,w,rec){const t=v.trab?.[w]||{},c=cand(w,v.id)||{},k=t.comb||combDe(v),quem=t.acW?.nome||nome(w);
+  const L=[['Empresa',[k.emp,k.razao&&nrm(k.razao)!==nrm(k.emp)?k.razao:'',k.cnpj?'CNPJ '+fcnpj(k.cnpj):'',k.resp?'responsável '+k.resp:''].filter(Boolean).join(', ')],['Trabalhador',quem+(t.acW?.cpf?', CPF '+fcpf(t.acW.cpf):'')],['Contratação',tpn(k.tipo)+(k.agencia?', '+k.agencia:'')+(k.motivo?'. Motivo: '+k.motivo:'')],['Serviço',k.titulo],['Data',`${br(k.data)}, a partir das ${k.inicio}`],['Local',k.local]];
+  if(rec)L.push(['Horas feitas',dec(t.horas)+' h'],['Valor',brl(t.valor)],['Pagamento',t.pagoEm?'registrado pela empresa em '+br(t.pagoEm):'pendente'],['Recebimento',c.recebido?'confirmado pelo trabalhador em '+dh(c.recebido):'ainda não confirmado pelo trabalhador']);
+  else L.push(['Duração',dec(k.horas)+' h'],['Valor',brl(k.valor)],['O que fazer',k.desc],['Empresa aprovou',t.comb?dh(k.em):'sim'],['Trabalhador aceitou',c.aceite?dh(c.aceite):'ainda não']);
+  const T={temporario:'A contratação e o registro são feitos pela agência de trabalho temporário indicada, com contrato próprio.',intermitente:'A empresa é responsável pelo contrato intermitente por escrito e pelo registro em carteira.',autonomo:'O trabalhador escolhe livremente se aceita cada turno e pode trabalhar para outras empresas.'}[k.tipo]||'';
+  const P=rec?['Este recibo registra o que as partes informaram no app. Ele não substitui holerite, nota fiscal nem guias de impostos quando a lei exigir.']:[T,'O trabalhador pode desistir antes da chegada, sem punição no app. O valor combinado é pago direto pela empresa.','Este combinado registra o acordo do turno. Ele não substitui o contrato exigido por lei nem garante que não haverá vínculo de emprego.'].filter(Boolean);
+  return {L,P,tit:rec?'Recibo do turno':'Combinado do turno',txt:`${rec?'RECIBO DO TURNO':'COMBINADO DO TURNO'} ${v.id}\n\n${L.map(x=>x.join(': ')).join('\n')}\n\n${P.join('\n')}`}}
+
+/* ---------- telas ---------- */
+const ic={inicio:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',buscar:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>',vagas:'<path d="M4 4h9l7 8-8 8-8-8z"/><circle cx="8.5" cy="8.5" r="1"/>',turnos:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',ganhos:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',perfil:'<path d="M6 3h9l4 4v14H6zM9 12h6M9 16h6M9 8h3"/>',admin:'<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>'};
+const NAV={t:[['inicio','Início'],['buscar','Buscar'],['turnos','Turnos'],['ganhos','Ganhos'],['perfil','Currículo']],e:[['inicio','Início'],['vagas','Minhas vagas'],['ganhos','Pagamentos'],['perfil','Empresa']]};
+const chipH=(l,s)=>`<span class="chips">${(l||[]).map(h=>`<span class="c ${s?.has(nrm(h))?'tem':''}">${e(h)}</span>`).join('')}</span>`;
+const vazio=(t,p,b='')=>`<div class="vazio"><h3>${t}</h3><p>${p}</p>${b}</div>`;
+/* cenas das áreas: luz da esquerda, sombra à direita */
+const N='#0c2340',W='#fff',O='#e8591c',D2='#a9ddf8';
+const cena=x=>`<svg viewBox="0 0 240 130" aria-hidden="true"><path d="M0 104h240v26H0z" fill="#3f9fd6"/>${x}</svg>`;
+const CENA=[
+ cena(`<path d="M70 34h16l10 48h66l12-36H90" fill="${W}"/><path d="M58 30h22l14 56h72" fill="none" stroke="${N}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M104 22h20v28h-20z" fill="${O}"/><path d="M128 32h26v18h-26z" fill="${N}"/><path d="M93 58h77M97 70h69M116 48v34M140 48v34" stroke="${N}" stroke-width="3"/><circle cx="104" cy="102" r="9" fill="${N}"/><circle cx="154" cy="102" r="9" fill="${N}"/>`),
+ cena(`<path d="M64 84a56 52 0 0 1 112 0z" fill="${W}"/><path d="M130 33a56 52 0 0 1 46 51h-26c0-24-8-42-20-51z" fill="${D2}"/><circle cx="120" cy="28" r="7" fill="${O}"/><path d="M50 84h140v9H50z" fill="${N}"/><path d="M84 93h72l-8 9H92z" fill="${O}"/>`),
+ cena(`<path d="M50 20h140" stroke="${N}" stroke-width="6" stroke-linecap="round"/><path d="M88 20v12M150 20v12" stroke="${N}" stroke-width="4"/><path d="M70 40l18-8 18 8 10 18-14 6v38H74V64l-14-6z" fill="${W}"/><path d="M134 38l16-6 16 6 12 64h-56z" fill="${O}"/><path d="M152 32l14 6 12 64h-18z" fill="#b93407"/>`),
+ cena(`<path d="M92 58h56l-7 48H99z" fill="${O}"/><path d="M128 58h20l-7 48h-15z" fill="#b93407"/><path d="M92 58c4-34 52-34 56 0" fill="none" stroke="${N}" stroke-width="5"/><path d="M182 14l-14 62" stroke="${N}" stroke-width="7" stroke-linecap="round"/><path d="M152 74l32 6-4 28h-38z" fill="${W}"/><circle cx="66" cy="84" r="11" fill="${W}"/><circle cx="80" cy="64" r="7" fill="${W}"/>`),
+ cena(`<path d="M38 38h100v60H38z" fill="${W}"/><path d="M120 38h18v60h-18z" fill="${D2}"/><path d="M142 54h34l22 24v20h-56z" fill="${O}"/><path d="M152 62h20l12 15h-32z" fill="${N}"/><circle cx="70" cy="100" r="12" fill="${N}"/><circle cx="168" cy="100" r="12" fill="${N}"/><circle cx="70" cy="100" r="4" fill="${W}"/><circle cx="168" cy="100" r="4" fill="${W}"/>`),
+ cena(`<path d="M72 44h96v60H72z" fill="${N}"/><path d="M100 44V30h40v14" fill="none" stroke="${N}" stroke-width="7"/><path d="M72 66h96v7H72z" fill="${W}"/><path d="M110 60h20v20h-20z" fill="${O}"/>`)];
+const RUA=`<svg viewBox="0 0 1200 220" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><circle cx="1010" cy="60" r="34" fill="#fff"/><path d="M0 130h90V90h110v40h70V70h90v60h480V84h100v46h90V60h80v70h90v90H0z" fill="#98d6f7"/><path d="M0 190h1200v30H0z" fill="${N}"/>
+<path d="M380 70h440v120H380z" fill="#fff"/><path d="M760 70h60v120h-60z" fill="#d5ecf9"/><path d="M370 58h460v26H370z" fill="${N}"/>${[...Array(11)].map((_,i)=>`<path d="M${370+i*42} 84h42v18a21 16 0 0 1-42 0z" fill="${i%2?'#fff':O}"/>`).join('')}<path d="M400 122h120v68H400z" fill="#6cc5f5"/><path d="M400 160h120v30H400z" fill="${O}"/><path d="M410 148h22v14h-22zM440 142h18v20h-18zM466 150h26v12h-26z" fill="${N}"/><path d="M555 116h80v74h-80z" fill="#17395f"/><path d="M593 116h4v74h-4z" fill="#fff"/><path d="M665 122h75v46h-75z" fill="#6cc5f5"/>
+<path d="M120 150h70v40h-70zM140 116h60v34h-60z" fill="${O}"/><path d="M172 150h18v40h-18zM184 116h16v34h-16z" fill="#b93407"/><path d="M930 122h130v58H930z" fill="#fff"/><path d="M1064 138h36l22 22v20h-58z" fill="${O}"/><path d="M1074 145h22l12 14h-34z" fill="${N}"/><circle cx="965" cy="184" r="14" fill="#17395f"/><circle cx="1086" cy="184" r="14" fill="#17395f"/>
+<circle cx="300" cy="118" r="13" fill="#7a4a2b"/><path d="M280 190v-34a20 20 0 0 1 40 0v34z" fill="#17395f"/><path d="M288 146h24v44h-24z" fill="${O}"/></svg>`;
+const quando=v=>`${dt(v.data)}, ${e(v.inicio)}`;
+function cartao(v){const s=papel==='t'?sit(v,me):'',n=papel==='e'?cands(v).filter(w=>sit(v,w)==='aguardando').length:0;
+  return `<button class="vaga" data-a="ver" data-d="${e(v.dono)}" data-j="${e(v.id)}" ${papel==='t'&&sel?.j===v.id?'aria-current="true"':''}><h3>${e(v.titulo)}</h3><span class="v"><b>${brl(v.valor).replace(',00','')}</b>${dec(v.horas)} h, ${brl(v.valor/v.horas)}/h</span><span class="tudo">${papel==='t'?e(emp(v.dono))+', ':''}${e(v.cidade)}<br><b>${quando(v)}</b><br>${v.tipo?tpn(v.tipo):''}</span><span class="tudo">${chipH(v.habs,papel==='t'?sabe(me):null)}</span>${papel==='t'?(s?`<span class="tudo">${stt(s)}</span>`:''):`<span class="tudo">${v.st==='cancelada'?stt('cancelada'):`<span class="st ${n?'r':''}">${n?n+(n>1?' candidatos esperando':' candidato esperando'):'Nenhum candidato esperando'}, ${ocup(v)} de ${v.vagas} preenchida${v.vagas>1?'s':''}</span>`}</span>`}</button>`}
+const livres=()=>vagas().filter(v=>aberta(v)&&v.dono!==me);
+function lista(){const q=nrm(F.q).split(/\s+/).filter(Boolean),loc=nrm(F.loc);
+  let l=livres().filter(v=>{const t=nrm([v.titulo,v.desc,v.area,emp(v.dono),...(v.habs||[])].join(' '));return q.every(x=>t.includes(x))&&(!loc||nrm(v.cidade+' '+(v.end||'')).includes(loc))&&(!F.area||v.area===F.area)&&(!F.tipo||v.tipo===F.tipo)&&(!F.hab||(v.habs||[]).some(h=>nrm(h)===F.hab))&&v.valor>=num(F.min)&&(!F.desde||v.data>=F.desde)});
+  const o=F.ordem;l.sort(o==='valor'?(a,b)=>b.valor-a.valor:o==='hora'?(a,b)=>b.valor/b.horas-a.valor/a.horas:o==='data'?(a,b)=>(a.data+a.inicio).localeCompare(b.data+b.inicio):(a,b)=>bate(b,me)/(b.habs?.length||1)-bate(a,me)/(a.habs?.length||1)||a.data.localeCompare(b.data));
+  const largo=matchMedia('(min-width:1060px)').matches;if(largo&&(!sel||!vaga(sel.d,sel.j)))sel=l[0]?{d:l[0].dono,j:l[0].id}:null;if(!largo)sel=null;
+  $('qtd').textContent=l.length===1?'1 turno aberto':l.length+' turnos abertos';
+  $('lista').innerHTML=l.length?l.map(cartao).join(''):carregando?'<p>Carregando turnos…</p>':vazio(livres().length?'Nada com esses filtros':'Nenhum turno aberto agora',livres().length?'Tente outra palavra, outra cidade ou limpe os filtros.':'Quando uma empresa publicar, o turno aparece aqui.',livres().length?'<button class="b s" data-a="limpar">Limpar filtros</button>':'');
+  drawDet()}
+function drawDet(){const x=$('det');if(!x)return;const m=$('f-msg')?.value,k=sel&&sel.d+sel.j;x.hidden=!sel;if(!sel){x.innerHTML='';return}const y=x.dataset.k===k?x.scrollTop:0;x.innerHTML=`<h2>${e(vaga(sel.d,sel.j).titulo)}</h2>`+D.vaga.html(sel);if(m&&x.dataset.k===k&&$('f-msg'))$('f-msg').value=m;x.dataset.k=k;x.scrollTop=y}
+const op=(l,s)=>l.map(([k,t])=>`<option value="${e(k)}" ${k===s?'selected':''}>${e(t)}</option>`).join('');
+const pedeConta=t=>`<div class="pag w"><h1>${t}</h1><br>${carregando?'<p>Carregando…</p>':vazio('Entre para continuar',papel==='e'?'Com uma conta gratuita você publica vagas, escolhe candidatos e controla pagamentos.':'Com uma conta gratuita você se candidata, acompanha os turnos e monta seu currículo.',API?'<div class="row"><button class="b" data-a="conta">Criar conta ou entrar</button></div>':'<button class="b" data-a="demo">Testar com dados de exemplo</button>')}</div>`;
+
+const COMO=`<div class="faixa"><div class="w"><h2>Como funciona</h2><div class="passos"><div><h3>Para quem trabalha</h3><ol><li>Preencha o currículo uma vez, com suas habilidades.</li><li>Candidate-se ao turno. A empresa responde pelo app.</li><li>Leia e aceite o combinado antes de ir.</li><li>Marque a chegada e a saída, receba da empresa e ganhe habilidades confirmadas no currículo.</li></ol></div><div><h3>Para quem contrata</h3><ol><li>Publique o turno e escolha o tipo de contratação: por agência, intermitente ou freela.</li><li>Compare os candidatos e aprove. O combinado fica por escrito, com o aceite dos dois.</li><li>Conclua, avalie e guarde o recibo de cada turno.</li></ol></div></div></div></div>`;
+const T={
+ t:{
+  inicio(){const l=livres(),pop=[...l].sort((a,b)=>(a.data+a.inicio).localeCompare(b.data+b.inicio)).slice(0,4);
+   return `<div class="heroi">${RUA}<div class="w"><h1>Encontre seu próximo turno de trabalho.</h1><p>Escolha as horas, trabalhe, receba e vá embora.</p><form class="busca" data-f="busca"><label>O que você faz?<input id="h-q" value="${e(F.q)}" placeholder="Cargo, habilidade ou empresa" type="search"></label><label>Onde?<input id="h-loc" value="${e(F.loc)}" placeholder="Cidade" type="search"></label><button class="b">Buscar turnos</button></form></div></div>
+   <div class="faixa"><div class="w"><div class="row sb" style="flex-wrap:nowrap"><h2>Começam em breve</h2><button class="lk" data-a="aba" data-v="buscar" style="flex:none">Ver todos</button></div>${pop.length?`<div class="grade g2">${pop.map(cartao).join('')}</div>`:carregando?'<p>Carregando turnos…</p>':vazio('Nenhum turno aberto agora','Você tem uma empresa? Seja a primeira a publicar.',`<div class="row"><button class="b" data-a="papel" data-v="e">Quero contratar</button>${API?'':'<button class="b s" data-a="demo">Testar com dados de exemplo</button>'}</div>`)}</div></div>
+   <div class="faixa f"><div class="w"><h2>Procure por área</h2><div class="areas">${AREAS.map((x,i)=>{const n=l.filter(v=>(v.area||'Outros')===x).length;return `<button class="area" data-a="area" data-v="${x}">${CENA[i]}<span><b>${x}</b>${n===1?'1 turno':n+' turnos'}</span></button>`}).join('')}</div></div></div>
+   ${COMO}`},
+  buscar(){const hs=[...new Map(livres().flatMap(v=>v.habs||[]).map(h=>[nrm(h),h])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));if(F.hab&&!hs.some(h=>h[0]===F.hab))F.hab='';const n=['tipo','area','hab','min','desde'].filter(k=>F[k]).length;
+   return `<div class="pag w"><h1 style="margin-bottom:14px">Buscar turnos</h1><div class="lay"><details class="filtros" id="fbox" ${matchMedia('(min-width:760px)').matches||fAberto?'open':''}><summary>Busca e filtros${n?` (${n})`:''}</summary><label>O que<input id="q-q" type="search" value="${e(F.q)}" placeholder="Cargo ou empresa"></label><label>Onde<input id="q-loc" type="search" value="${e(F.loc)}" placeholder="Cidade"></label><label>Área<select id="q-area">${op([['','Todas'],...AREAS.map(x=>[x,x])],F.area)}</select></label><label>Contratação<select id="q-tipo">${op([['','Todas'],...Object.entries(TP).map(([k,t])=>[k,t[0]])],F.tipo)}</select></label><label>Habilidade<select id="q-hab">${op([['','Todas'],...hs],F.hab)}</select></label><label>Valor mínimo (R$)<input id="q-min" inputmode="decimal" value="${e(F.min)}"></label><label>A partir de<input id="q-desde" type="date" value="${e(F.desde)}"></label><label>Ordenar por<select id="q-ordem">${op([['match','Combina comigo'],['data','Mais próximo'],['valor','Maior valor'],['hora','Maior valor por hora']],F.ordem)}</select></label><button class="lk" data-a="limpar">Limpar tudo</button></details><div><p id="qtd" role="status" style="margin-bottom:10px;font-weight:700"></p><div class="grade" id="lista"></div></div><div id="det"></div></div></div>`},
+  turnos(){const l=vagas().filter(v=>cand(me,v.id)?.dono===v.dono).map(v=>({v,s:sit(v,me)})).sort((a,b)=>b.v.data.localeCompare(a.v.data));
+   const g=(t,ss)=>{const x=l.filter(i=>ss.includes(i.s));return x.length?`<section class="bl"><h2>${t}</h2>${x.map(({v,s})=>{const c=cand(me,v.id);return `<div class="linha"><div><h3>${e(v.titulo)}</h3>${s==='aprovado'&&!c.aceite?'<p class="st r">Falta você aceitar o combinado</p>':''}<p>${e(emp(v.dono))}, ${dt(v.data)} às ${e(v.inicio)}</p><p><b>${brl(v.trab?.[me]?.valor??v.valor)}</b> ${stt(s)}</p>${c.entrada?`<p class="m">Entrada ${hm(c.entrada)}${c.saida?', saída '+hm(c.saida):''}</p>`:''}</div><div class="row">${s==='aprovado'&&!c.aceite?bt('papel2','Ler e aceitar o combinado',v,`data-w="${e(me)}"`):''}${/areceber|pago/.test(s)?bt('papel2','Recibo',v,`data-w="${e(me)}" data-v="r"`,'s'):''}${s==='pago'&&!c.recebido?bt('receb','Confirmar que recebi',v):''}${s==='aprovado'&&c.aceite&&!c.entrada&&(demo||v.data===hoje())?bt('ponto','Cheguei',v,'data-v="entrada"'):s==='aprovado'&&!c.saida?bt('ponto','Terminei',v,'data-v="saida"'):''}${/pago|areceber/.test(s)&&!c.nota?bt('avalE','Avaliar empresa',v,'','k'):''}${bt('ver','Ver vaga',v,'','s')}</div></div>`}).join('')}</section>`:''};
+   return `<h1>Meus turnos</h1>`+(l.length?g('Confirmados',['aprovado'])+g('Aguardando resposta',['aguardando'])+g('Feitos',['areceber','pago'])+g('Não aconteceram',['recusado','cancelada','desistiu']):`<br>`+vazio('Você ainda não se candidatou','Escolha um turno aberto e mande sua candidatura.','<button class="b" data-a="aba" data-v="buscar">Ver turnos</button>'))},
+  ganhos(){const h=hist(me);if(!h.length)return `<h1>Ganhos</h1><br>`+vazio('Seu primeiro ganho aparece aqui','Depois que a empresa concluir o turno, o valor entra como a receber e depois como pago.','<button class="b" data-a="aba" data-v="buscar">Ver turnos</button>');
+   return dinheiro('Ganhos',h.map(x=>({...x,quem:emp(x.v.dono)})),'recebidos neste mês','a receber')},
+  perfil(){return `<div class="top"><h1>Currículo</h1><div class="row"><button class="b s" data-a="copiar">Copiar texto</button><button class="b" data-a="editT">${P(me).nome?'Editar':'Preencher'}</button></div></div>`+pend()+curriculo(me,true)}
+ },
+ e:{
+  inicio(){const l=me?vagas().filter(v=>v.dono===me&&v.st!=='cancelada'&&v.data>=hoje()).sort((a,b)=>a.data.localeCompare(b.data)).slice(0,6):[];
+   return `<div class="heroi">${RUA}<div class="w"><h1>Encontre alguém para o próximo turno.</h1><p>Diga as horas, o valor e as habilidades. O combinado fica por escrito, com recibo de cada turno.</p><div class="row" style="margin-top:22px"><button class="b" data-a="${me?'nova':API?'conta':'demo'}">${me||API?'Publicar vaga':'Testar com dados de exemplo'}</button>${me?'<button class="b k" data-a="aba" data-v="vagas">Ver minhas vagas</button>':''}</div></div></div>${l.length?`<div class="faixa"><div class="w"><h2>Seus próximos turnos</h2><div class="grade g2">${l.map(cartao).join('')}</div></div></div>`:''}<div class="${l.length?'f ':''}">${COMO}</div>`},
+  vagas(){const l=vagas().filter(v=>v.dono===me).sort((a,b)=>b.data.localeCompare(a.data)),a=l.filter(v=>v.st!=='cancelada'&&(v.data>=hoje()||cands(v).some(w=>/aprovado|areceber/.test(sit(v,w))))),z=l.filter(v=>!a.includes(v));
+   return `<div class="top"><h1>Minhas vagas</h1><button class="b" data-a="nova">Publicar vaga</button></div>`+(a.length?`<div class="grade g2">${a.map(cartao).join('')}</div>`:vazio('Precisa de alguém por algumas horas?','Diga o cargo, as horas, o valor e as habilidades. Quem estiver livre se candidata.','<button class="b" data-a="nova">Publicar vaga</button>'))+(z.length?`<section class="bl"><h2>Encerradas</h2><div class="grade g2">${z.map(cartao).join('')}</div></section>`:'')},
+  ganhos(){const h=vagas().filter(v=>v.dono===me).flatMap(v=>cands(v).filter(w=>v.trab?.[w]?.st==='concluido').map(w=>({v,t:v.trab[w],w,quem:nome(w)}))).sort((a,b)=>b.v.data.localeCompare(a.v.data));
+   return h.length?dinheiro('Pagamentos',h,'pagos neste mês','a pagar'):`<h1>Pagamentos</h1><br>`+vazio('Nenhum turno concluído ainda','Ao concluir um turno, o pagamento do trabalhador entra aqui.')},
+  perfil(){const p=P(me).emp||{};return `<div class="top"><h1>${e(p.nome||'Sua empresa')}</h1><button class="b" data-a="editE">${p.nome?'Editar':'Preencher'}</button></div>${pend()}<p>${e(notaE(me))}</p>${API&&conta.id?.cnpj?`<p>CNPJ ${e(fcnpj(conta.id.cnpj))}${conta.id.razao?', '+e(conta.id.razao):''}, ${conta.id.cnpjOk?'ativo na Receita':'ainda não conferido na Receita'}. Responsável: ${e(conta.id.resp)}.</p>`:''}<br><dl><dt>Ramo</dt><dd>${e(p.ramo||'Não informado')}</dd><dt>Cidade</dt><dd>${e(p.cidade||'Não informada')}</dd><dt>Endereço</dt><dd>${e(p.end||'Não informado')}</dd><dt>Telefone</dt><dd>${e(p.tel||'Não informado')}</dd><dt>Sobre</dt><dd class="pre">${e(p.sobre||'Não informado')}</dd></dl>`}
+ }};
+const bt=(a,t,v,x='',k='')=>`<button class="b ${k}" data-a="${a}" data-d="${e(v.dono)}" data-j="${e(v.id)}" ${x}>${t}</button>`;
+
+function dinheiro(tit,h,l1,l2){const ym=hoje().slice(0,7),pg=h.filter(x=>x.t.pagoEm),so=l=>l.reduce((a,x)=>a+x.t.valor,0),hr=h.reduce((a,x)=>a+x.t.horas,0);
+  const ms=[...Array(6)].map((_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-i);return {k:iso(d).slice(0,7),n:d.toLocaleDateString('pt-BR',{month:'short'}).replace('.','')}}).reverse().map(m=>({...m,v:so(pg.filter(x=>x.t.pagoEm.slice(0,7)===m.k))})),mx=Math.max(1,...ms.map(m=>m.v));
+  const pos={};for(const x of h){const p=pos[nrm(x.v.titulo)]??={t:x.v.titulo,n:0,h:0,v:0};p.n++;p.h+=x.t.horas;p.v+=x.t.valor}
+  return `<h1 style="margin-bottom:16px">${tit}</h1><div class="placar"><div>${preco(so(pg.filter(x=>x.t.pagoEm.slice(0,7)===ym)))}<b>${l1}</b></div><div><span class="num">${brl(so(h.filter(x=>!x.t.pagoEm)))}</span>${l2}</div><div><span class="num">${brl(so(pg))}</span>no total</div><div><span class="num">${dec(hr)} h</span>em ${h.length} turno${h.length>1?'s':''}</div><div><span class="num">${brl(so(h)/(hr||1))}</span>por hora, em média</div></div>
+  <div class="duas"><section class="bl"><h2>Mês a mês</h2><div class="meses">${ms.map(m=>`<div class="mes"><span>${m.n}</span><i style="width:${m.v/mx*100}%"></i><b>${brl(m.v).replace(',00','')}</b></div>`).join('')}</div></section><section class="bl"><h2>Por posição</h2>${Object.values(pos).sort((a,b)=>b.v-a.v).map(p=>`<div class="linha"><div><b>${e(p.t)}</b><p class="m">${p.n} turno${p.n>1?'s':''}, ${dec(p.h)} h</p></div><b>${brl(p.v)}</b></div>`).join('')}</section></div>
+  <section class="bl"><h2>Extrato</h2>${h.map(x=>`<div class="linha"><div><b>${e(x.v.titulo)}</b><p class="m">${e(x.quem)}, ${dt(x.v.data)}, ${dec(x.t.horas)}&nbsp;h</p></div><div class="row"><b>${brl(x.t.valor)}</b>${stt(x.t.pagoEm?'pago':'areceber')}${x.w?bt('papel2','Recibo',x.v,`data-w="${e(x.w)}" data-v="r"`,'s'):''}${x.w&&!x.t.pagoEm?bt('pagar','Marcar como pago',x.v,`data-w="${e(x.w)}"`):''}</div></div>`).join('')}</section>`}
+
+const seloE=E=>`${E?.ver?'<span class="selo">Verificado</span> ':''}${E?.cnpjOk?'<span class="c">CNPJ ativo na Receita</span>':''}`;
+function pend(){const i=conta.id;if(!API||!me||!i)return '';const l=[];if(i.falta)l.push(`<p class="nota al">Confirme seu e-mail para ${papel==='e'?'publicar':'se candidatar'}. <button class="lk" data-a="confirma">Confirmar agora</button></p>`);
+  if(papel==='t'?i.cpf:i.cnpj)l.push(i.verif==='analise'?'<p class="nota">Seu documento está em análise.</p>':i.verif==='ok'?'':`<p class="nota">${i.verif==='recusado'?e(i.motivo):'O selo Verificado é opcional e passa mais confiança.'} <button class="lk" data-a="doc">Enviar documento</button></p>`);
+  return l.join('')?`<div style="display:grid;gap:10px;margin-bottom:16px">${l.join('')}</div>`:''}
+function curriculo(w,meu){const p=P(w),h=hist(w),a=adq(w),dec2=(p.habs||[]).filter(x=>!a.some(y=>nrm(y.h)===nrm(x)));
+  const li=(k,t,l,f)=>`<section class="bl"><div class="row sb"><h2>${t}</h2>${meu?`<button class="lk" data-a="add" data-v="${k}">Adicionar</button>`:''}</div>${l.length?l.map((x,i)=>`<div class="linha"><div>${f(x)}</div>${meu?`<button class="lk" data-a="rem" data-v="${k}" data-i="${i}">Remover</button>`:''}</div>`).join(''):'<p class="m">Nada informado.</p>'}</section>`;
+  return `<h2>${e(p.nome||'Seu nome')}</h2>${p.ver||(meu&&conta.id?.verif==='ok')?'<p style="margin:4px 0"><span class="selo">Verificado</span></p>':''}<p>${e([p.cidade,p.tel].filter(Boolean).join(', ')||'Cidade e contato não informados')}</p>${meu?'':zap(p.tel)}<p><b>${notaT(w)}</b></p><p class="pre" style="margin-top:8px">${e(p.bio||'')}</p>
+  <section class="bl"><h2>Habilidades adquiridas</h2>${a.length?`<p class="m" style="margin-bottom:8px">Confirmadas por empresas em turnos concluídos.</p><span class="chips">${a.map(x=>`<span class="c tem">${e(x.h)}, ${x.n} turno${x.n>1?'s':''}</span>`).join('')}</span>`:'<p class="m">Cada turno concluído confirma habilidades aqui.</p>'}${dec2.length?`<p class="m" style="margin:14px 0 8px">Declaradas pelo trabalhador</p>${chipH(dec2)}`:''}</section>
+  <section class="bl"><h2>Posições trabalhadas</h2>${h.length?h.map(({v,t})=>`<div class="linha"><div><b>${e(v.titulo)}</b><p class="m">${e(emp(v.dono))}, ${dt(v.data)}, ${dec(t.horas)}&nbsp;h</p>${t.coment?`<p>${e(t.coment)}</p>`:''}</div>${t.nota?`<b>Nota ${t.nota}</b>`:''}</div>`).join(''):'<p class="m">Nenhum turno concluído ainda.</p>'}</section>
+  <div class="duas">${li('exp','Experiência anterior',p.exp||[],x=>`<b>${e(x.a)}</b><p class="m">${e([x.b,x.c].filter(Boolean).join(', '))}</p>`)}${li('cursos','Cursos e formação',p.cursos||[],x=>`<b>${e(x.a)}</b><p class="m">${e([x.b,x.c].filter(Boolean).join(', '))}</p>`)}</div>`}
+
+let fAberto=false,adm=null;
+const zap=t=>{const n=String(t||'').replace(/\D/g,'');return n.length>=10?`<p style="margin-top:8px"><a class="b k" href="https://wa.me/${n.length>11?n:'55'+n}" target="_blank" rel="noopener">Chamar no WhatsApp</a></p>`:''};
+function telaAdmin(){return `<div class="pag w"><h1>Administração</h1>${adm?`<p>${adm.contas} contas, ${adm.vagas} vagas publicadas.</p><section class="bl"><h2>Documentos para analisar</h2>${adm.fila?.length?adm.fila.map(x=>`<div class="cand" style="margin-bottom:20px"><dl>${x.nome?`<dt>Pessoa</dt><dd>${e(x.nome)}, CPF ${e(fcpf(x.cpf))}, nascimento ${e(br(x.nasc))}</dd>`:''}${x.cnpj?`<dt>Empresa</dt><dd>${e(x.emp)}, CNPJ ${e(fcnpj(x.cnpj))}${x.razao?', '+e(x.razao):''}, responsável ${e(x.resp)}</dd>`:''}</dl><img class="docimg" style="max-width:520px" src="/api/admin/documento/${encodeURIComponent(x.uid)}" alt="Documento enviado"><div class="row"><button class="b" data-a="adm" data-v="aprovar" data-d="${e(x.uid)}" data-c="1">Confere, aprovar</button><button class="b s" data-a="adm" data-v="reprovar" data-d="${e(x.uid)}" data-c="1">Não confere</button></div></div>`).join('')+'<p class="m">A foto é apagada assim que você decide.</p>':'<p class="m">Nenhum documento na fila.</p>'}</section><section class="bl"><h2>Denúncias abertas</h2>${adm.denuncias.length?adm.denuncias.map(x=>`<div class="linha"><div><b>${e(x.nome)}${x.titulo?', '+e(x.titulo):''}</b><p class="pre">${e(x.motivo)}</p><p class="m">${e(x.em)}, por ${e(x.quem)}</p></div><div class="row">${x.titulo?`<button class="b s" data-a="adm" data-v="tirar" data-d="${e(x.alvo)}" data-j="${e(x.vaga)}" data-c="1">Tirar vaga do ar</button>`:''}<button class="b s" data-a="adm" data-v="${x.suspenso?'reativar':'suspender'}" data-d="${e(x.alvo)}" data-c="1">${x.suspenso?'Reativar conta':'Suspender conta'}</button><button class="b" data-a="adm" data-v="resolver" data-i="${x.id}">Resolvida</button></div></div>`).join(''):'<p class="m">Nenhuma denúncia aberta.</p>'}</section>`:'<p>Carregando…</p>'}</div>`}
+function render(){
+  for(const k of['t','e'])$('p-'+k).setAttribute('aria-pressed',papel===k);
+  $('conta').hidden=!API;$('conta').textContent=me?'Conta':'Entrar';$('legais').hidden=!API;
+  $('aviso').innerHTML=demo?`<div class="w"><span>Dados de exemplo. Você é ${papel==='t'?'a trabalhadora '+e(nome(me)):'a empresa '+e(emp(me))}.</span><button class="lk" data-a="real">Usar de verdade</button><button class="lk" data-a="zerar">Recomeçar exemplo</button></div>`:soLeitura?'<div class="w">Seu acesso é só de leitura. Peça ao dono do app para liberar a edição.</div>':lento?'<div class="w">Sem resposta do servidor. Os dados podem estar desatualizados.</div>':'';
+  const nv=[...NAV[papel],...(conta.admin?[['admin','Admin']]:[])];
+  if(!nv.some(x=>x[0]===aba))aba=nv[0][0];
+  $('nav').innerHTML=nv.map(([k,t])=>`<button data-a="aba" data-v="${k}" ${k===aba?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${ic[k]}</svg>${t}</button>`).join('');
+  const ed=app.contains(document.activeElement)&&/^[hq]-/.test(document.activeElement.id);
+  if(!ed){if(aba==='admin')app.innerHTML=telaAdmin();else if(!me&&!/inicio|buscar/.test(aba))app.innerHTML=pedeConta(nv.find(x=>x[0]===aba)[1]);else{const h=T[papel][aba]();app.innerHTML=/inicio|buscar/.test(aba)?h:`<div class="pag w">${h}</div>`}}
+  if($('lista'))lista();
+  if(M&&!D[M.t].form)desenha()}
+
+/* ---------- diálogos ---------- */
+const cp=(id,l,v='',x='')=>`<label>${l}<input id="${id}" value="${e(v)}" ${x}></label>`;
+const ta=(id,l,v='',x='')=>`<label>${l}<textarea id="${id}" ${x}>${e(v)}</textarea></label>`;
+const campoHab=l=>`<div class="lb"><span>${l}</span><div class="par" style="grid-template-columns:minmax(0,1fr) auto"><input id="f-hab" aria-label="${l}" placeholder="Digite e toque em Incluir" maxlength="40"><button type="button" class="b s" data-a="ch+">Incluir</button></div><span class="chips" id="chips"></span></div>`;
+function drawChips(){if($('chips'))$('chips').innerHTML=chips.map((h,i)=>`<button type="button" class="c" aria-pressed="true" data-a="ch-" data-i="${i}" aria-label="Remover ${e(h)}">${e(h)} ×</button>`).join('')+SUG.filter(s=>!chips.some(c=>nrm(c)===nrm(s))).slice(0,6).map(s=>`<button type="button" class="c" data-a="chs" data-v="${e(s)}">+ ${e(s)}</button>`).join('')}
+const addHab=h=>{h=h.trim();if(h&&!chips.some(c=>nrm(c)===nrm(h))&&chips.length<12)chips=[...chips,h];drawChips()};
+const V=i=>$(i).value.trim();
+const notas=(id)=>`<label>Nota<select id="${id}">${[5,4,3,2,1].map(n=>`<option value="${n}">${n} ${['','Ruim','Fraco','Regular','Bom','Ótimo'][n]}</option>`).join('')}</select></label>`;
+
+const D={
+ vaga:{tit:()=>vaga(M.d,M.j)?.titulo||'Vaga',html(m=M){const v=vaga(m.d,m.j);if(!v)return '<p>Esta vaga não está mais disponível.</p>';const s=sit(v,me),dono=v.dono===me&&papel==='e',E=P(v.dono).emp||{};
+   const den=API&&me&&v.dono!==me?`<div class="row">${bt('denuncia','Denunciar',v,`data-w="${e(v.dono)}"`,'lk').replace('class="b lk"','class="lk"')}<button class="lk" data-a="bloq" data-w="${e(v.dono)}" data-c="1">Bloquear empresa</button></div>`:'';
+   let x=`<div class="row sb">${preco(v.valor)}<b>${dec(v.horas)} h, ${brl(v.valor/v.horas)} por hora</b></div><div class="info"><h3>Informações da vaga</h3><dl><dt>Quando</dt><dd>${dt(v.data)}, a partir das ${e(v.inicio)}</dd><dt>Onde</dt><dd>${e([v.end,v.cidade].filter(Boolean).join(', '))}</dd><dt>Contratação</dt><dd>${tpn(v.tipo)}${v.agencia?', '+e(v.agencia):''}${v.motivo?'<br><span class="m">'+e(v.motivo)+'</span>':''}${!dono&&TP[v.tipo]?`<br><span class="m">${TP[v.tipo][2]}</span>`:''}</dd><dt>Área</dt><dd>${e(v.area||'Outros')}</dd><dt>Pessoas</dt><dd>${ocup(v)} de ${v.vagas} confirmada${v.vagas>1?'s':''}</dd></dl></div><div class="info"><h3>O que você vai fazer</h3><p class="pre">${e(v.desc)}</p></div><div class="info"><h3>Habilidades</h3>${chipH(v.habs,dono?null:sabe(me))||''}</div>`;
+   if(!dono){x+=`<div class="info"><h3>Empresa</h3><p><b>${e(emp(v.dono))}</b>${E.ramo?', '+e(E.ramo):''}</p><p>${seloE(E)}</p><p class="m">${notaE(v.dono)}</p><p class="pre">${e(E.sobre||'')}</p>${/aprovado|areceber|pago/.test(s)?zap(E.tel):''}</div>`;
+     const link=API?bt('link','Copiar link',v,'','s'):'';
+     if(v.dono===me)return x+'<p>Esta vaga é sua. Mude para Contratar para gerenciar.</p>';
+     if(!s||s==='desistiu')return x+(aberta(v)?`<div class="info"><h3>Candidatura</h3>${me?ta('f-msg','Recado para a empresa (opcional)','','maxlength="300" style="min-height:70px"'):''}<div class="row" style="margin-top:12px">${bt('candidatar','Quero esse turno',v)}${link}</div></div>`:'<b>Esta vaga já foi preenchida ou encerrada.</b>')+den;
+     return x+`<div class="info"><h3>Sua candidatura</h3>${stt(s)}${/aprovado|areceber|pago/.test(s)?`<div class="row" style="margin-top:10px">${bt('papel2',cand(me,v.id).aceite?'Ver combinado':'Ler e aceitar o combinado',v,`data-w="${e(me)}"`,cand(me,v.id).aceite?'s':'')}${s!=='aprovado'?bt('papel2','Recibo',v,`data-w="${e(me)}" data-v="r"`,'s'):''}</div>`:''}</div>`+(/aguardando|aprovado/.test(s)&&!cand(me,v.id).entrada?bt('desistir','Desistir do turno',v,'data-c="1"','s'):'')+den}
+   const cs=cands(v).filter(w=>sit(v,w)!=='desistiu'),apr=cs.some(w=>/aprovado|areceber|pago/.test(sit(v,w))),cheia=ocup(v)>=v.vagas;
+   x+=`<div class="row">${v.st==='aberta'&&API?bt('link','Copiar link',v,'','s'):''}${v.st!=='cancelada'&&!apr?bt('editV','Editar',v,'','s'):''}${bt('dupV','Publicar de novo',v,'','s')}${v.st!=='cancelada'&&!cs.some(w=>/areceber|pago/.test(sit(v,w)))?bt('cancV','Cancelar vaga',v,'data-c="1"','s'):''}</div><h2>Candidatos</h2>`;
+   return x+(cs.length?cs.sort((a,b)=>bate(v,b)-bate(v,a)).map(w=>{const z=sit(v,w),c=cand(w,v.id),wd=`data-w="${e(w)}"`;return `<div class="cand"><div class="row sb"><h3>${e(nome(w))}</h3>${stt(z)}</div>${P(w).ver?'<p><span class="selo">Verificado</span></p>':''}${/aguardando|recusado/.test(z)?avisoRep(v,w):''}${z==='aprovado'?`<p>${c.aceite?'Combinado aceito em '+dh(c.aceite)+'.':'Ainda não aceitou o combinado.'}</p>`:''}<p>${notaT(w)}. Tem ${bate(v,w)} de ${(v.habs||[]).length} habilidades pedidas, ${hist(w).length} turno${hist(w).length===1?'':'s'} no app.</p>${c.msg?`<p class="pre">“${e(c.msg)}”</p>`:''}${c.entrada?`<p><b>Entrada ${hm(c.entrada)}${c.saida?', saída '+hm(c.saida):', trabalhando agora'}</b></p>`:''}<div class="row">${z==='aguardando'&&!cheia?bt('aprovar','Aprovar',v,wd+(avisoRep(v,w)?' data-c="1"':'')):''}${z==='aguardando'?bt('recusar','Recusar',v,wd+' data-c="1"','s'):''}${z==='recusado'&&!cheia?bt('aprovar','Aprovar mesmo assim',v,wd,'s'):''}${z==='aprovado'&&(demo||v.data<=hoje())?bt('concluir','Concluir turno',v,wd):''}${z==='areceber'?bt('pagar','Marcar como pago',v,wd):''}${/aprovado|areceber|pago/.test(z)?bt('papel2','Combinado',v,wd,'s'):''}${/areceber|pago/.test(z)?bt('papel2','Recibo',v,wd+' data-v="r"','s'):''}${bt('cv','Ver currículo',v,wd,'s')}</div>${z==='aprovado'&&v.data>hoje()&&!demo?`<p class="m">Você conclui o turno a partir de ${dt(v.data)}.</p>`:''}${API?`<div class="row"><button class="lk" data-a="denuncia" data-j="${e(v.id)}" ${wd}>Denunciar</button><button class="lk" data-a="bloq" data-c="1" ${wd}>Bloquear</button></div>`:''}</div>`}).join(''):'<p class="m">Ninguém se candidatou ainda. A lista atualiza sozinha.</p>')}},
+ cv:{tit:()=>nome(M.w),html:()=>`<button class="lk" style="justify-self:start" data-a="ver" data-d="${e(M.d)}" data-j="${e(M.j)}">Voltar aos candidatos</button><div>${curriculo(M.w)}</div>`},
+ papel2:{tit:()=>papelada(vaga(M.d,M.j),M.w,M.r).tit,html(){const v=vaga(M.d,M.j),k=papelada(v,M.w,M.r),c=cand(M.w,v.id)||{};return `<div class="papelada"><dl>${k.L.map(([a,b])=>`<dt>${a}</dt><dd class="pre">${e(b)}</dd>`).join('')}</dl>${k.P.map(x=>`<p class="m">${x}</p>`).join('')}<p class="m">Código do turno: ${e(v.id)}</p></div><div class="row semimp">${!M.r&&M.w===me&&sit(v,me)==='aprovado'&&!c.aceite?bt('aceita','Li e aceito',v):''}${M.r&&M.w===me&&sit(v,me)==='pago'&&!c.recebido?bt('receb','Confirmar que recebi',v):''}${API?'<button class="b s" data-a="imprime">Imprimir ou salvar PDF</button>':''}<button class="b s" data-a="copia2">Copiar texto</button></div>${!M.r&&M.w===me&&!c.aceite&&API?'<p class="m semimp">Ao aceitar, seu nome e CPF aparecem no combinado e no recibo para esta empresa.</p>':''}`}},
+ confirma:{form:1,tit:()=>'Confirmar e-mail',html:()=>`<form data-f="confirma"><p>Enviamos um código de 6 números para ${e(conta.email)}.</p>${cp('f-cod','Código','','required inputmode="numeric" maxlength="6" autocomplete="one-time-code"')}<button class="b">Confirmar</button></form>`,async envia(){return await chama('/api/confirmar',{codigo:V('f-cod')})&&'E-mail confirmado.'}},
+ doc:{form:1,tit:()=>'Selo Verificado',html:()=>`<form data-f="doc"><p>Envie uma foto do seu RG ou CNH, com nome, CPF e foto visíveis.${papel==='e'?' O nome precisa ser o do responsável informado.':''}</p><label>Foto do documento<input id="f-img" type="file" accept="image/*" required></label><p class="m">Só a administração vê a foto. Ela é apagada quando a análise termina, ou em 30 dias.</p><button class="b">Enviar</button></form>`,
+  async envia(){let u;try{const im=await createImageBitmap($('f-img').files[0]),k=Math.min(1,1600/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=im.width*k;cv.height=im.height*k;cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);u=cv.toDataURL('image/jpeg',.82)}catch{return toast('Não consegui abrir essa foto. Tente em JPG ou PNG.')}return await chama('/api/documento',{imagem:u})&&'Documento enviado para análise.'}},
+ nova:{form:1,tit:()=>M.j?'Editar vaga':'Publicar vaga',init(){chips=[...((M.j||M.c)&&vaga(me,M.j||M.c)?.habs||[])]},html(){const v=(M.j||M.c)&&vaga(me,M.j||M.c)||{},p=P(me).emp||{};return `<form data-f="nova">${cp('f-tit','Título do trabalho',v.titulo,'required maxlength="60" placeholder="Operador de caixa"')}${ta('f-desc','Descrição',v.desc,'required maxlength="1200" placeholder="O que a pessoa vai fazer, roupa, refeição, com quem falar"')}<div class="par">${cp('f-valor','Valor total (R$)',v.valor?String(v.valor).replace('.',','):'','required inputmode="decimal" placeholder="120,00"')}${cp('f-horas','Horas',v.horas?String(v.horas).replace('.',','):'','required inputmode="decimal" placeholder="6"')}</div><b id="vh" role="status"></b><div class="par">${cp('f-data','Dia',M.j?v.data:hoje(),`required type="date" min="${hoje()}"`)}${cp('f-ini','Começa às',v.inicio||'08:00','required type="time"')}</div><div class="par">${cp('f-cid','Cidade',v.cidade||p.cidade,'required maxlength="60"')}${cp('f-n','Pessoas',v.vagas||1,'required type="number" min="1" max="50"')}</div>${cp('f-end','Endereço',v.end||p.end,'maxlength="120"')}<label>Área<select id="f-area">${op(AREAS.map(x=>[x,x]),v.area||AREAS[0])}</select></label>${campoHab('Habilidades necessárias')}<fieldset class="tipos"><legend>Tipo de contratação</legend>${Object.entries(TP).map(([k,t])=>`<label class="tipo"><input type="radio" name="tipo" id="f-tp-${k}" value="${k}" required ${v.tipo===k?'checked':''}>${t[0]}<span>${t[1]}</span></label>`).join('')}</fieldset><div id="tpx" style="display:grid;gap:14px"><label id="l-ag">Agência de trabalho temporário<input id="f-ag" value="${e(v.agencia)}" maxlength="100" placeholder="Nome da agência que vai contratar"></label><label id="l-mot">Motivo<select id="f-mot2">${op(MOT.map(x=>[x,x]),v.motivo)}</select></label><p class="nota" id="tpn"></p></div><button class="b">${M.j?'Salvar mudanças':'Publicar vaga'}</button></form>`},pos(){drawChips();vh();tpv()},
+  async envia(){const valor=num(V('f-valor')),horas=num(V('f-horas'));if(!valor||!horas||horas>24)return toast('Confira o valor e as horas (até 24 h).');if(V('f-hab'))addHab(V('f-hab'));if(tipoSel()==='intermitente'&&V('f-data')<dia(3))return toast('No contrato intermitente, escolha uma data daqui a 3 dias ou mais.');
+   const o=M.j&&vaga(me,M.j);if(o&&cands(o).some(w=>/aprovado|areceber|pago/.test(sit(o,w))))return toast('Já há alguém confirmado. Esta vaga não pode mais mudar.');
+   const id=M.j||nid();return await salvar('vagas',{itens:{[id]:{titulo:V('f-tit'),desc:V('f-desc'),valor,horas,data:V('f-data'),inicio:V('f-ini'),cidade:V('f-cid'),end:V('f-end'),area:V('f-area'),tipo:tipoSel(),agencia:tipoSel()==='temporario'?V('f-ag'):'',motivo:tipoSel()==='temporario'?V('f-mot2'):'',vagas:Math.max(1,parseInt(V('f-n'))||1),habs:chips,st:'aberta',...(M.j?{}:{em:Date.now()})}}})&&(aba='vagas',M.j?'Vaga atualizada.':'Vaga publicada.')}},
+ perT:{form:1,tit:()=>'Seu currículo',init(){chips=[...(P(me).habs||[])]},pos:drawChips,html(){const p=P(me);return `<form data-f="perT">${cp('f-nome','Nome',p.nome,'required maxlength="80" autocomplete="name"')}<div class="par">${cp('f-cid','Cidade',p.cidade,'required maxlength="60"')}${cp('f-tel','WhatsApp (opcional)',p.tel,'type="tel" maxlength="20"')}</div>${API?(conta.id?.cpf?`<p>CPF ${conta.id.cpf}</p>`:`<div class="par">${cp('f-cpf','CPF','','required inputmode="numeric" maxlength="14"')}${cp('f-nasc','Nascimento','','required type="date"')}</div>`):''}${ta('f-bio','Sobre você',p.bio,'maxlength="600" placeholder="O que você já fez e quando está livre"')}${campoHab('Habilidades que você já tem')}<label class="ck"><input type="checkbox" id="f-18" required ${p.nome?'checked':''}>Tenho 18 anos ou mais</label><p class="m">${API?'Só as empresas a que você se candidatar veem seu currículo. O WhatsApp aparece depois que você for aprovado, e o CPF, só quando você aceita um combinado.':'Todos que usam o app veem seu currículo, inclusive o WhatsApp.'} ${API?'Não coloque dados bancários.':'Não coloque CPF nem dados bancários.'}</p><button class="b">Salvar</button></form>`},
+  async envia(){if(V('f-hab'))addHab(V('f-hab'));const ok=await salvar('perfis',{nome:V('f-nome'),cidade:V('f-cid'),tel:V('f-tel'),bio:V('f-bio'),habs:chips,...($('f-cpf')?{cpf:V('f-cpf'),nasc:V('f-nasc')}:{})});if(ok){papel='t';ls.s('tl-papel','t')}return ok&&'Currículo salvo.'}},
+ perE:{form:1,tit:()=>'Sua empresa',html(){const p=P(me).emp||{};return `<form data-f="perE">${cp('f-nome','Nome da empresa',p.nome,'required maxlength="80"')}${API?cp('f-cnpj','CNPJ',fcnpj(conta.id?.cnpj),'required maxlength="18" autocapitalize="characters"')+cp('f-resp','Nome do responsável',conta.id?.resp,'required maxlength="80"'):''}${cp('f-ramo','Ramo',p.ramo,'maxlength="60" placeholder="Supermercado"')}${cp('f-cid','Cidade',p.cidade,'required maxlength="60"')}${cp('f-end','Endereço',p.end,'maxlength="120"')}${cp('f-tel','WhatsApp para quem for aprovado (opcional)',p.tel,'type="tel" maxlength="20"')}${ta('f-sobre','Sobre',p.sobre,'maxlength="600"')}<button class="b">Salvar</button></form>`},
+  async envia(){const ok=await salvar('perfis',{emp:{nome:V('f-nome'),ramo:V('f-ramo'),cidade:V('f-cid'),end:V('f-end'),tel:V('f-tel'),sobre:V('f-sobre'),...(API?{cnpj:V('f-cnpj'),resp:V('f-resp')}:{})}});if(ok){papel='e';ls.s('tl-papel','e')}return ok&&'Empresa salva.'}},
+ item:{form:1,tit:()=>M.k==='exp'?'Adicionar experiência':'Adicionar curso',html:()=>`<form data-f="item">${cp('f-a',M.k==='exp'?'Cargo':'Curso','','required maxlength="80"')}${cp('f-b',M.k==='exp'?'Empresa':'Instituição','','maxlength="80"')}${cp('f-c',M.k==='exp'?'Período':'Ano','','maxlength="40"')}<button class="b">Adicionar</button></form>`,
+  async envia(){return await salvar('perfis',{[M.k]:[...(P(me)[M.k]||[]),{a:V('f-a'),b:V('f-b'),c:V('f-c')}]})&&'Adicionado.'}},
+ conc:{form:1,tit:()=>'Concluir turno',html(){const v=vaga(me,M.j);return `<form data-f="conc"><p>${e(nome(M.w))}, ${e(v.titulo)}</p><div class="par">${cp('f-h','Horas trabalhadas',String(v.horas).replace('.',','),'required inputmode="decimal"')}${cp('f-v','Valor a pagar (R$)',String(v.valor).replace('.',','),'required inputmode="decimal"')}</div>${v.habs?.length?`<div class="lb"><span>Habilidades que a pessoa mostrou</span>${v.habs.map((h,i)=>`<label class="ck"><input type="checkbox" id="f-s${i}" checked>${e(h)}</label>`).join('')}</div>`:''}${notas('f-nota')}${cp('f-com','Comentário (aparece no currículo)','','maxlength="200"')}<label class="ck"><input type="checkbox" id="f-pg">Já paguei</label><p class="m">O pagamento é feito fora do app, por Pix ou dinheiro. Aqui fica o registro.</p><button class="b">Concluir turno</button></form>`},
+  async envia(){const v=vaga(me,M.j),horas=num(V('f-h')),valor=num(V('f-v'));if(!horas||!valor)return toast('Confira as horas e o valor.');
+   return await salvar('vagas',{itens:{[M.j]:{trab:{[M.w]:{st:'concluido',horas,valor,nota:+V('f-nota'),coment:V('f-com'),habs:(v.habs||[]).filter((_,i)=>$('f-s'+i).checked),pagoEm:$('f-pg').checked?hoje():''}}}}})&&'Turno concluído.'}},
+ entrar:{form:1,tit:()=>({novo:'Criar conta',cod:'Recuperar senha',tro:'Nova senha'})[M.m]||'Entrar',html(){const m=M.m,em=cp('f-email','E-mail',M.em||'','required type="email" autocomplete="email" maxlength="120"'),se=(n)=>cp('f-senha',n?'Nova senha (8 letras ou mais)':'Senha','',`required type="password" ${n?'minlength="8"':''} autocomplete="${n?'new':'current'}-password"`),t=(v,x)=>`<button type="button" class="lk" data-a="modo" data-v="${v}">${x}</button>`;
+   return `<form data-f="entrar">${em}${m==='cod'?'<p>Enviamos um código de 6 números para seu e-mail.</p>':m==='tro'?cp('f-cod','Código recebido por e-mail','','required inputmode="numeric" maxlength="6" autocomplete="one-time-code"')+se(1):se(m==='novo')}${m==='novo'?'<label class="ck"><input type="checkbox" id="f-18" required><span>Tenho 18 anos ou mais e aceito os <a href="/termos" target="_blank">Termos</a> e a <a href="/privacidade" target="_blank">Privacidade</a></span></label>':''}<button class="b">${({novo:'Criar conta',cod:'Enviar código',tro:'Trocar senha'})[m]||'Entrar'}</button><div class="row">${m?t('','Já tenho conta'):t('novo','Criar conta grátis')+(conta.recupera?t('cod','Esqueci a senha'):'')}</div></form>`},
+  async envia(){const m=M.m,email=V('f-email');if(m==='cod'){if(await chama('/api/codigo',{email}))abre({t:'entrar',m:'tro',em:email});return false}
+   if(m==='tro'){if(await chama('/api/senha',{email,codigo:V('f-cod'),senha:$('f-senha').value})){abre({t:'entrar',em:email});toast('Senha trocada. Entre com a nova.')}return false}
+   const d=await chama(m==='novo'?'/api/criar':'/api/entrar',{email,senha:$('f-senha').value,aceite:m==='novo'});if(!d)return false;if(m==='novo'){if(conta.id?.falta)chama('/api/codigo',{email});abre({t:papel==='e'?'perE':'perT'});render();toast('Conta criada. Complete seus dados.');return false}return 'Você entrou.'}},
+ conta:{tit:()=>'Sua conta',html:()=>`<p>${e(conta.email)}</p><div class="row"><button class="b s" data-a="sair">Sair</button><button class="b s" data-a="excluir">Excluir minha conta</button></div>${conta.bloqueados?.length?`<div class="info"><h3>Bloqueados</h3>${conta.bloqueados.map(x=>`<div class="linha"><b>${e(x.nome)}</b><button class="lk" data-a="desbloq" data-w="${e(x.id)}">Desbloquear</button></div>`).join('')}</div>`:''}<p><a href="/privacidade">Privacidade</a>, <a href="/termos">Termos de uso</a></p>`},
+ excluir:{form:1,tit:()=>'Excluir conta',html:()=>`<form data-f="excluir"><p>Isso apaga seu perfil, contato, documentos e candidaturas na hora e não tem volta. O combinado e o recibo de turnos já concluídos continuam com a outra parte, com seu nome e CPF ou CNPJ, porque são comprovantes.</p>${cp('f-senha','Confirme com sua senha','','required type="password" autocomplete="current-password"')}<button class="b">Excluir para sempre</button></form>`,async envia(){return await chama('/api/excluir',{senha:$('f-senha').value})&&(aba='inicio',papel='t','Conta excluída.')}},
+ denuncia:{form:1,tit:()=>'Denunciar',html:()=>`<form data-f="denuncia">${ta('f-mot','O que aconteceu?','','required maxlength="600"')}<p class="m">A administração do app analisa. Em perigo imediato, ligue 190.</p><button class="b">Enviar denúncia</button></form>`,async envia(){return await chama('/api/denunciar',{alvo:M.w,vaga:M.j||'',motivo:V('f-mot')})&&'Denúncia enviada.'}},
+ aval:{form:1,tit:()=>'Avaliar empresa',html:()=>`<form data-f="aval"><p>Como foi trabalhar com ${e(emp(M.d))}?</p>${notas('f-nota')}<button class="b">Enviar avaliação</button></form>`,async envia(){return await salvar('candidaturas',{itens:{[M.j]:{nota:+V('f-nota')}}})&&'Avaliação enviada.'}}
+};
+const tipoSel=()=>document.querySelector('[name=tipo]:checked')?.value||'';
+function tpv(){const t=tipoSel(),x=t==='temporario';$('tpx').hidden=!t;$('l-ag').hidden=$('l-mot').hidden=!x;$('f-ag').required=x;$('tpn').className='nota'+(t==='autonomo'?' al':'');
+  $('tpn').textContent={temporario:'A agência precisa ter registro no Ministério do Trabalho. Combine com ela antes de publicar. Se ela não pagar o trabalhador, sua empresa ainda pode ter de responder.',intermitente:'Peça ao seu contador o contrato por escrito e o registro antes do turno.',autonomo:'Caixa, repositor, balconista e outras funções da rotina da loja têm mais risco como freela. Nenhum app impede uma ação trabalhista. Na dúvida, fale com um advogado.'}[t]||''}
+function vh(){const v=num($('f-valor').value),h=num($('f-horas').value);$('vh').textContent=v&&h?`Dá ${brl(v/h)} por hora`:''}
+function desenha(){const d=D[M.t],y=dlg.scrollTop,f=dlg.contains(document.activeElement)&&document.activeElement.id,msg=$('f-msg')?.value;dlg.innerHTML=`<div class="dt"><h2 id="dtit">${e(d.tit())}</h2><button data-a="fechar" aria-label="Fechar">×</button></div><div class="dc">${d.html()}</div>`;d.pos?.();if(msg&&$('f-msg'))$('f-msg').value=msg;if(f)$(f)?.focus();dlg.scrollTop=y}
+function abre(m){M=m;D[m.t].init?.();dlg.innerHTML='';desenha();if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
+function fecha(){M=null;if(dlg.open)dlg.close()}
+dlg.addEventListener('close',()=>{M=null});dlg.addEventListener('click',ev=>{if(ev.target===dlg)fecha()});
+let tt;function toast(t){const x=$('toast');x.textContent=t;try{x.hidePopover();x.style.inset='auto auto 92px 50%';x.style.margin=0;x.style.border=0;x.showPopover()}catch{}clearTimeout(tt);tt=setTimeout(()=>{x.textContent='';try{x.hidePopover()}catch{}},3200);return false}
+
+/* ---------- ações ---------- */
+const trab=(j,w,o)=>salvar('vagas',{itens:{[j]:{trab:{[w]:o}}}});
+const A={
+ papel(x){papel=x.v;ls.s('tl-papel',papel);if(demo)me=papel==='t'?'ju':'bp';aba='inicio';sel=null;document.activeElement?.blur();render();scrollTo(0,0)},
+ aba(x){aba=x.v;document.activeElement?.blur();render();scrollTo(0,0);if(aba==='admin')verAdm()}, area(x){F={...F0(),area:x.v};aba='buscar';render();scrollTo(0,0)}, limpar(){F=F0();document.activeElement?.blur();render()},
+ ver(x){if(papel==='t'&&aba==='buscar'&&matchMedia('(min-width:1060px)').matches){sel={d:x.d,j:x.j};document.activeElement?.blur();lista()}else abre({t:'vaga',d:x.d,j:x.j})}, cv(x){abre({t:'cv',w:x.w,d:x.d,j:x.j})}, fechar:fecha,
+ nova(){P(me).emp?.nome&&(!API||conta.id?.cnpj)?abre({t:'nova'}):abre({t:'perE'})}, editV(x){abre({t:'nova',j:x.j})}, dupV(x){abre({t:'nova',c:x.j})},
+ editT(){abre({t:'perT'})}, editE(){abre({t:'perE'})}, add(x){abre({t:'item',k:x.v})},
+ rem(x){salvar('perfis',{[x.v]:(P(me)[x.v]||[]).filter((_,i)=>i!=x.i)})},
+ conta(){abre(me?{t:'conta'}:{t:'entrar',m:''})}, modo(x){abre({t:'entrar',m:x.v,em:$('f-email')?.value})}, async sair(){await chama('/api/sair',{});fecha();aba='inicio';papel='t';render()}, excluir(){abre({t:'excluir'})},
+ denuncia(x){abre({t:'denuncia',w:x.w,j:x.j})}, async bloq(x){if(await chama('/api/bloquear',{id:x.w})){fecha();sel=null;render();toast('Bloqueado. Você pode desfazer em Conta.')}}, desbloq(x){chama('/api/bloquear',{id:x.w,desfazer:true})},
+ async adm(x){const d=await chama('/api/admin',{acao:x.v,alvo:x.d,vaga:x.j,id:+x.i||0});if(d){adm=d;render()}},
+ async link(x){try{await navigator.clipboard.writeText(`${location.origin}/#v-${x.d}-${x.j}`);toast('Link copiado.')}catch{toast('Seu navegador não deixou copiar.')}},
+ async candidatar(x){if(!me){if(API){abre({t:'entrar',m:'novo'});return toast('Crie uma conta para se candidatar.')}return toast('Abra o app com sua conta do Claude para se candidatar.')}if(!P(me).nome||(API&&!conta.id?.cpf)){abre({t:'perT'});return toast('Preencha seu currículo antes de se candidatar.')}if(await salvar('candidaturas',{itens:{[x.j]:{dono:x.d,em:Date.now(),msg:$('f-msg')?V('f-msg'):'',st:'ativa'}}}))toast('Candidatura enviada.')},
+ async desistir(x){if(await salvar('candidaturas',{itens:{[x.j]:{st:'desistiu'}}}))toast('Você saiu deste turno.')},
+ papel2(x){abre({t:'papel2',d:x.d,j:x.j,w:x.w,r:x.v==='r'})}, async aceita(x){if(await salvar('candidaturas',{itens:{[x.j]:{aceite:Date.now()}}}))toast('Combinado aceito.')}, async receb(x){if(await salvar('candidaturas',{itens:{[x.j]:{recebido:Date.now()}}}))toast('Recebimento confirmado.')},
+ imprime(){window.print()}, async copia2(){try{await navigator.clipboard.writeText(papelada(vaga(M.d,M.j),M.w,M.r).txt);toast('Texto copiado.')}catch{toast('Seu navegador não deixou copiar.')}},
+ async confirma(){if(await chama('/api/codigo',{email:conta.email}))abre({t:'confirma'})}, doc(){abre({t:'doc'})},
+ ponto(x){salvar('candidaturas',{itens:{[x.j]:{[x.v]:Date.now()}}})},
+ async aprovar(x){const v=vaga(me,x.j);if(ocup(v)>=v.vagas)return toast('Todas as posições já foram preenchidas.');if(v.tipo==='intermitente'&&v.data<dia(3))return toast('No intermitente, a chamada precisa de 3 dias de antecedência.');if(await trab(x.j,x.w,{st:'aprovado',...(API?{}:{comb:combDe(v)})}))toast(nome(x.w)+' aprovado. Falta a pessoa aceitar o combinado.')},
+ recusar(x){trab(x.j,x.w,{st:'recusado'})}, concluir(x){abre({t:'conc',j:x.j,w:x.w})}, async pagar(x){if(await trab(x.j,x.w,{pagoEm:hoje()}))toast('Pagamento registrado.')},
+ cancV(x){salvar('vagas',{itens:{[x.j]:{st:'cancelada'}}})}, avalE(x){abre({t:'aval',d:x.d,j:x.j})},
+ 'ch+'(){addHab(V('f-hab'));$('f-hab').value=''}, 'ch-'(x){chips=chips.filter((_,i)=>i!=x.i);drawChips()}, chs(x){addHab(x.v)},
+ demo(){entraDemo()}, real(){demo=false;ls.s('tl-modo','');S=vivo;me=eu;sel=null;aba='inicio';render()}, zerar(){S=exemplo();ls.s('el-demo',JSON.stringify(S));aba='inicio';render();toast('Exemplo reiniciado.')},
+ async copiar(){const p=P(me),h=hist(me),l=(t,a)=>a.length?`\n${t}\n${a.map(x=>'- '+x).join('\n')}\n`:'';const tx=`${p.nome||''}\n${[p.cidade,p.tel].filter(Boolean).join(', ')}\n${p.bio||''}\n`+l('Habilidades confirmadas em turnos',adq(me).map(x=>`${x.h} (${x.n})`))+l('Outras habilidades',p.habs||[])+l('Posições trabalhadas',h.map(({v,t})=>`${v.titulo}, ${emp(v.dono)}, ${v.data.split('-').reverse().join('/')}, ${dec(t.horas)} h`))+l('Experiência',(p.exp||[]).map(x=>[x.a,x.b,x.c].filter(Boolean).join(', ')))+l('Cursos',(p.cursos||[]).map(x=>[x.a,x.b,x.c].filter(Boolean).join(', ')));try{await navigator.clipboard.writeText(tx);toast('Currículo copiado.')}catch{toast('Seu navegador não deixou copiar.')}}
+};
+document.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(!b)return;if(b.dataset.c==='1'){b.dataset.c='2';b.textContent='Toque de novo para confirmar';setTimeout(()=>{if(b.isConnected){document.activeElement?.blur();render()}},4000);return}A[b.dataset.a]?.({...b.dataset})});
+document.addEventListener('input',ev=>{const t=ev.target;const q=/^[hq]-(\w+)$/.exec(t.id);if(q&&q[1] in F){F[q[1]]=t.value;if($('lista'))lista()}if(/^f-(valor|horas)$/.test(t.id))vh();if(t.name==='tipo')tpv()});
+document.addEventListener('toggle',ev=>{if(ev.target.id==='fbox')fAberto=ev.target.open},true);
+async function verAdm(){const d=await chama('/api/admin');if(d){adm=d;render()}}
+document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.id==='f-hab'){ev.preventDefault();A['ch+']()}});
+document.addEventListener('submit',async ev=>{ev.preventDefault();if(ev.target.dataset.f==='busca'){aba='buscar';document.activeElement?.blur();render();scrollTo(0,0);return}const b=ev.target.querySelector('.b:not([type])');b.disabled=true;const m=M,r=await D[ev.target.dataset.f].envia();b.disabled=false;if(r){if(M===m)fecha();render();toast(r)}});
+
+/* ---------- exemplo fictício, só neste aparelho ---------- */
+function exemplo(){
+ const mes=(n,d)=>{const x=new Date();x.setDate(1);x.setMonth(x.getMonth()-n);x.setDate(d);const h=hoje(),r=iso(x);return r>=h?dia(-1):r};
+ const s={perfis:{
+  ju:{nome:'Júlia Prado',cidade:'Mogi Guaçu',tel:'(19) 5555-0142',bio:'Livre de segunda a sábado depois das 13h. Já trabalhei com caixa e reposição.',habs:['Operação de caixa','Atendimento ao cliente','Excel básico'],exp:[{a:'Atendente',b:'Papelaria Traço',c:'2023 a 2025'}],cursos:[{a:'Técnico em Administração',b:'Escola técnica',c:'2022'}]},
+  ra:{nome:'Rafael Nunes',cidade:'Mogi Guaçu',bio:'Tenho moto e carteira A.',habs:['Entrega','Reposição de estoque','Operação de caixa']},
+  ca:{nome:'Carla Dutra',cidade:'Mogi Mirim',bio:'Oito anos de comércio.',habs:['Vendas','Atendimento ao cliente']},
+  bp:{emp:{nome:'Mercado Boa Praça',ramo:'Supermercado',cidade:'Mogi Guaçu',end:'Rua das Palmeiras, 200',tel:'(19) 5555-0199',sobre:'Mercado de bairro com seis caixas.'}},
+  pd:{emp:{nome:'Padaria Trigal',ramo:'Padaria',cidade:'Mogi Guaçu'}},ca2:{emp:{nome:'Cantina do Largo',ramo:'Restaurante',cidade:'Mogi Mirim'}},lj:{emp:{nome:'Casa Linho',ramo:'Loja',cidade:'Mogi Guaçu'}}},vagas:{},candidaturas:{}};
+ const v=(d,id,titulo,valor,horas,data,inicio,habs,desc,n=1,tipo='temporario',motivo=MOT[0])=>{((s.vagas[d]??={itens:{}}).itens)[id]={titulo,valor,horas,data,inicio,habs,desc,vagas:n,tipo,agencia:tipo==='temporario'?'Agência Ponte (exemplo)':'',motivo:tipo==='temporario'?motivo:'',area:{bp:'Supermercado',pd:'Supermercado',lj:'Loja',ca2:'Restaurante e eventos'}[d],st:'aberta',cidade:s.perfis[d].emp.cidade,end:s.perfis[d].emp.end||'Centro',em:Date.now()}};
+ const c=(w,d,id,o={})=>{((s.candidaturas[w]??={itens:{}}).itens)[id]={dono:d,em:Date.now(),msg:'',st:'ativa',...o}};
+ const ok=(w,d,id,nota,coment,pg)=>{const x=s.vagas[d].itens[id];(x.trab??={})[w]={st:'concluido',horas:x.horas,valor:x.valor,nota,coment,habs:x.habs,pagoEm:pg?x.data:''};c(w,d,id,{nota:5,aceite:Date.parse(x.data+'T10:00'),...(pg?{recebido:Date.parse(x.data+'T21:00')}:{})})};
+ v('bp','a1','Operador de caixa',132,6,dia(1),'14:00',['Operação de caixa','Atendimento ao cliente'],'Cobrir a folga de um caixa no horário de pico. Uniforme e lanche por nossa conta. Procurar a gerência na chegada.',2);
+ v('bp','a2','Repositor de mercearia',110,5,dia(5),'07:00',['Reposição de estoque','Organização'],'Repor os corredores 3 e 4 e conferir validade.',1,'intermitente');
+ v('pd','b1','Balconista de padaria',96,4,dia(1),'06:00',['Atendimento ao cliente','Operação de caixa'],'Atendimento no balcão no horário do café da manhã.');
+ v('ca2','d1','Garçom para almoço',150,5,dia(3),'10:30',['Garçom','Atendimento ao cliente'],'Salão com 20 mesas. Camisa preta. Refeição incluída.',2,'autonomo');
+ v('lj','e1','Vendedor para liquidação',180,8,dia(4),'09:00',['Vendas','Organização'],'Atender clientes e organizar as araras durante a liquidação.',3,'temporario',MOT[1]);
+ v('ca2','d2','Auxiliar de cozinha',140,6,dia(2),'16:00',['Cozinha','Limpeza'],'Pré-preparo e limpeza da cozinha.',1,'temporario',MOT[1]);
+ c('ra','bp','a1',{msg:'Moro a cinco minutos do mercado.'});c('ca','bp','a1');c('ra','bp','a2');c('ju','lj','e1');
+ [[5,12,'bp','Operador de caixa',120,6],[4,8,'pd','Balconista de padaria',90,4],[4,21,'bp','Operador de caixa',120,6],[3,15,'bp','Repositor de mercearia',105,5],[2,9,'lj','Vendedor para liquidação',170,8],[2,23,'bp','Operador de caixa',126,6],[1,6,'bp','Operador de caixa',126,6],[1,19,'pd','Balconista de padaria',96,4],[0,4,'bp','Operador de caixa',132,6],[0,11,'lj','Vendedor para liquidação',180,8]].forEach(([m,d,o,t,val,h],i)=>{const hb={'O':['Operação de caixa','Atendimento ao cliente'],'B':['Atendimento ao cliente'],'R':['Reposição de estoque','Organização'],'V':['Vendas','Atendimento ao cliente']}[t[0]];v(o,'h'+i,t,val,h,mes(m,d),'14:00',hb,'Turno concluído.');ok('ju',o,'h'+i,i%4===1?4:5,i===8?'Pontual e fechou o caixa sem diferença.':'',true)});
+ v('bp','h20','Operador de caixa',132,6,dia(-1),'14:00',['Operação de caixa','Atendimento ao cliente'],'Turno concluído.');ok('ju','bp','h20',5,'',false);s.candidaturas.ju.itens.h20.nota=0;
+ return s}
+function entraDemo(){demo=true;ls.s('tl-modo','demo');let x=null;try{x=JSON.parse(ls.g('el-demo'))}catch{}S=x?.perfis?x:exemplo();me=papel==='t'?'ju':'bp';sel=null;aba='inicio';render()}
+
+/* ---------- conexão ---------- */
+let vivo=S,eu=null;
+async function conecta(){
+  if(API){await puxa();const h=/^#v-(\w+)-(\w+)$/.exec(location.hash);if(h){papel='t';render();vaga(h[1],h[2])?abre({t:'vaga',d:h[1],j:h[2]}):toast('Este turno não está mais aberto.')}
+    setInterval(()=>{if(!document.hidden)puxa()},20000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)puxa()});if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});return}
+  const tm=setTimeout(()=>{lento=true;if(!demo)render()},10000);
+  const fim=()=>{carregando=false;if(!demo){S=vivo;me=eu;render()}};
+  try{const [d,u]=await Promise.all([window.claude?.use?.('db'),window.claude?.use?.('user')]);const id=await u?.id();
+   if(!d||!id){clearTimeout(tm);return fim()}
+   db=d;soLeitura=(await u.can('data.write'))===false;const ok=new Set();
+   for(const c of['perfis','vagas','candidaturas'])db.collection(c).onSnapshot(q=>{vivo={...vivo,[c]:Object.fromEntries(q.docs.map(x=>[x.id,x.data()]))};if(!q.metadata.fromCache)ok.add(c);if(ok.size===3){clearTimeout(tm);lento=false;eu=id;fim()}else if(!demo){S=vivo;if(vivo.perfis[id]){eu=me=id;render()}}},()=>{clearTimeout(tm);lento=true;fim()});
+  }catch{clearTimeout(tm);fim()}}
+
+/* ---------- início: guarda aba e formulário aberto numa atualização ---------- */
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({papel,aba,F,M,chips,f:[...dlg.querySelectorAll('input:not([type=password]),textarea,select')].map(x=>[x.id,x.type==='checkbox'?x.checked:x.value])}));
+function inicio(d={}){
+  if(d?.papel){papel=d.papel;aba=d.aba;F={...F0(),...d.F}}
+  if(!API&&ls.g('tl-modo')==='demo'){entraDemo();if(d?.aba)aba=d.aba}
+  render();
+  const volta=()=>{if(!d?.M||!me)return false;try{abre(d.M);if(D[d.M.t].form){chips=d.chips||[];drawChips()}for(const [i,v] of d.f||[]){const x=$(i);if(x)typeof v==='boolean'?x.checked=v:x.value=v}}catch{fecha()}return true};
+  if(!volta()&&d?.M){const t=setInterval(()=>{if(volta())clearInterval(t)},300);setTimeout(()=>clearInterval(t),15000)}
+  conecta()}
+hot?.ready?hot.ready(inicio):inicio(hot?.data??{});
+}
+</script></body></html>
