@@ -1,12 +1,13 @@
 """Escala Livre: servidor. Flask + SQLite. Rode com: python server.py"""
-import base64, json, os, re, secrets, smtplib, sqlite3, threading, time, urllib.error, urllib.request
+import base64, json, os, re, secrets, smtplib, sqlite3, threading, time, unicodedata, urllib.error, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from flask import Flask, Response, jsonify, request, send_from_directory, session
+from flask import Flask, Response, g, jsonify, request, send_from_directory, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE = Path(__file__).parent
@@ -74,6 +75,12 @@ def cria_banco():
     CREATE TABLE IF NOT EXISTS identidade(uid TEXT PRIMARY KEY, cpf TEXT UNIQUE, nasc TEXT, cnpj TEXT, resp TEXT, razao TEXT, cnpj_ok INTEGER NOT NULL DEFAULT 0,
       verif TEXT NOT NULL DEFAULT 'nao', motivo TEXT NOT NULL DEFAULT '', verif_em TEXT);
     CREATE TABLE IF NOT EXISTS documentos(uid TEXT PRIMARY KEY, img BLOB NOT NULL, em REAL NOT NULL);
+    CREATE TABLE IF NOT EXISTS push(endpoint TEXT PRIMARY KEY, uid TEXT NOT NULL, versao INTEGER NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, vagas INTEGER NOT NULL DEFAULT 1, em REAL NOT NULL);
+    CREATE INDEX IF NOT EXISTS push_uid ON push(uid);
+    CREATE TABLE IF NOT EXISTS mensagens(id INTEGER PRIMARY KEY AUTOINCREMENT, dono TEXT NOT NULL, vaga TEXT NOT NULL, trab TEXT NOT NULL, de TEXT NOT NULL, texto TEXT NOT NULL, em INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS mens_dono ON mensagens(dono, vaga, trab);
+    CREATE INDEX IF NOT EXISTS mens_trab ON mensagens(trab);
+    CREATE TABLE IF NOT EXISTS lidas(uid TEXT, dono TEXT, vaga TEXT, trab TEXT, ate INTEGER NOT NULL, PRIMARY KEY(uid, dono, vaga, trab));
     """)
     if "confirmado" not in [x[1] for x in c.execute("PRAGMA table_info(usuarios)")]:
         c.execute("ALTER TABLE usuarios ADD COLUMN confirmado INTEGER NOT NULL DEFAULT 0")
@@ -275,6 +282,110 @@ def nascimento(v):
     return d.isoformat()
 
 
+# ---------------------------------------------------------------- avisos no celular (Web Push)
+# O endereço vem do aparelho; só aceitamos os serviços oficiais, para ninguém usar o servidor como ponte para outros endereços.
+PUSH_HOSTS = re.compile(r"^https://(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)+push\.apple\.com|([a-z0-9-]+\.)+notify\.windows\.com)/[^\s]+$")
+POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="aviso")
+
+
+def chave_push():
+    from py_vapid import Vapid02
+    arq = DADOS / "push.pem"
+    if not arq.exists():
+        v = Vapid02()
+        v.generate_keys()
+        v.save_key(str(arq))
+        arq.chmod(0o600)
+    return Vapid02.from_file(str(arq))
+
+
+def publica(v):
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    return base64.urlsafe_b64encode(v.public_key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)).decode().rstrip("=")
+
+
+VAPID = chave_push()
+VAPID_PUB = publica(VAPID)
+
+
+def avisa(uid, titulo, corpo, url, tag, vagas=False):
+    """Guarda o aviso; ele só sai depois que a gravação no banco dá certo."""
+    g.setdefault("avisos", []).append((uid, {"titulo": titulo, "corpo": corpo, "url": url, "tag": tag}, vagas))
+
+
+@app.after_request
+def _solta_avisos(r):
+    l = g.pop("avisos", [])
+    if r.status_code < 400:
+        for x in l:
+            POOL.submit(entrega, *x)
+    return r
+
+
+def entrega(uid, dados, vagas):
+    try:
+        with banco() as b:
+            # trocar a senha ou ser suspenso muda a versão da conta e desliga os aparelhos antigos
+            l = b.execute("SELECT p.* FROM push p JOIN usuarios u ON u.id=p.uid AND u.versao=p.versao AND u.suspenso=0 WHERE p.uid=?" + (" AND p.vagas=1" if vagas else ""), (uid,)).fetchall()
+        for x in l:
+            if envia_push(x, dados) in (404, 410):  # aparelho desligou os avisos
+                with banco(True) as b:
+                    b.execute("DELETE FROM push WHERE endpoint=?", (x["endpoint"],))
+    except Exception as e:
+        app.logger.error("falha no aviso: %s", type(e).__name__)
+
+
+def envia_push(x, dados):
+    from pywebpush import WebPushException, webpush
+    try:
+        webpush({"endpoint": x["endpoint"], "keys": {"p256dh": x["p256dh"], "auth": x["auth"]}}, json.dumps(dados, ensure_ascii=False), vapid_private_key=VAPID,
+                vapid_claims={"sub": "mailto:" + (CONTATO or "contato@example.com")}, ttl=6 * 3600, headers={"Urgency": "high"}, timeout=10)
+        return 201
+    except WebPushException as e:
+        cod = getattr(e.response, "status_code", 0)
+        if cod not in (404, 410):
+            app.logger.error("aviso recusado: %s", cod)
+        return cod
+
+
+def nrm(v):
+    return "".join(c for c in unicodedata.normalize("NFD", v or "") if not unicodedata.combining(c)).strip().lower()
+
+
+def cidade(v):
+    """'São Paulo - SP' e 'sao paulo' contam como a mesma cidade."""
+    return re.split(r"\s*[,/(]|\s+-\s+", nrm(v))[0].strip()
+
+
+def nome_emp(s, d):
+    p = s["perfis"].get(d, {})
+    return p.get("emp", {}).get("nome") or p.get("nome") or "Empresa"
+
+
+def nome_trab(s, w):
+    return s["perfis"].get(w, {}).get("nome") or "Candidato"
+
+
+def quando(v):
+    n = dias_ate(v["data"])
+    return ("hoje" if n == 0 else "amanhã" if n == 1 else "dia " + "/".join(reversed(v["data"].split("-")[1:]))) + " às " + v["inicio"]
+
+
+def avisa_vaga_nova(b, s, uid, j, v):
+    """Só para quem ligou os avisos, mora na cidade da vaga e tem uma das habilidades pedidas."""
+    try:
+        limite("n" + uid, 10, 86400)  # publicar em série não vira spam
+    except Erro:
+        return
+    pede = {nrm(h) for h in v["habs"]}
+    for (w,) in b.execute("SELECT DISTINCT uid FROM push WHERE vagas=1 AND uid<>?", (uid,)).fetchall():
+        p = s["perfis"].get(w, {})
+        if not p.get("nome") or cidade(p.get("cidade")) != cidade(v["cidade"]) or bloq(b, uid, w):
+            continue
+        if not pede or pede & {nrm(h) for h in p.get("habs", [])}:
+            avisa(w, "Turno novo na sua cidade", f"{v['titulo']}, {quando(v)}, R$ " + f"{v['valor']:.2f}".replace(".", ","), f"/#v-{uid}-{j}", "v" + j, True)
+
+
 ID = re.compile(r"^[a-z0-9]{6,24}$")
 
 
@@ -382,7 +493,8 @@ def salva_vaga(b, uid, p):
     j, n = itens(p)
     d = s["vagas"].get(uid, {"itens": {}})
     v = d["itens"].get(j)
-    if v is None:
+    nova = v is None
+    if nova:
         if any(j in x["itens"] for x in s["vagas"].values()):
             raise Erro("Tente publicar de novo.")
         if not s["perfis"].get(uid, {}).get("emp", {}).get("nome"):
@@ -409,8 +521,10 @@ def salva_vaga(b, uid, p):
             if v.get("tipo") == "intermitente" and dias_ate(v["data"]) < 3:
                 raise Erro("No contrato intermitente, a chamada precisa de 3 dias de antecedência.")
             novo.update(st=st, comb=combinado(b, s, uid, v))
+            avisa(w, "Você foi aprovado", f"{v['titulo']}, {quando(v)}. Leia e aceite o combinado.", "/#t", "s" + j)
         elif st == "recusado" and z == "aguardando":
             novo.update(st=st)
+            avisa(w, "Resposta da sua candidatura", f"{v['titulo']}: desta vez a empresa escolheu outra pessoa.", "/#t", "s" + j)
         elif st == "concluido" and z == "aprovado":
             if v["data"] > hoje():
                 raise Erro("O turno só pode ser concluído a partir do dia marcado.")
@@ -419,13 +533,18 @@ def salva_vaga(b, uid, p):
                 raise Erro("Escolha uma nota.")
             novo.update(st=st, horas=numero(t.get("horas"), "horas", 24), valor=numero(t.get("valor"), "valor", 100000), nota=nota,
                         coment=txt(t.get("coment", ""), 200), habs=[h for h in lista_habs(t.get("habs", [])) if h in v["habs"]], pagoEm=hoje() if t.get("pagoEm") else "")
+            avisa(w, "Turno concluído", f"{nome_emp(s, uid)} concluiu e avaliou seu turno.", "/#t", "s" + j)
         elif set(t) == {"pagoEm"} and z == "concluido" and not novo.get("pagoEm"):
             novo["pagoEm"] = hoje()
+            avisa(w, "Pagamento registrado", f"{nome_emp(s, uid)} marcou seu turno como pago. Confirme se recebeu.", "/#t", "s" + j)
         else:
             raise Erro("Esta ação não vale mais para este turno. Atualize a tela.")
     elif n == {"st": "cancelada"} and j in d["itens"]:
         if any(situ(s, uid, j, v, w) == "concluido" for w in v.get("trab", {})):
             raise Erro("Já há turno concluído nesta vaga.")
+        for w in s["candidaturas"]:
+            if situ(s, uid, j, v, w) in ("aguardando", "aprovado"):
+                avisa(w, "Turno cancelado", f"{nome_emp(s, uid)} cancelou {v['titulo']}, {quando(v)}.", "/#t", "s" + j)
         v["st"] = "cancelada"
     else:
         if ocupadas(s, uid, j, v) or v["st"] == "cancelada":
@@ -452,6 +571,8 @@ def salva_vaga(b, uid, p):
                 raise Erro("Escolha o motivo do trabalho temporário.")
         if v["tipo"] == "intermitente" and dias_ate(v["data"]) < 3:
             raise Erro("No contrato intermitente, a chamada precisa de 3 dias de antecedência.")
+        if nova:
+            avisa_vaga_nova(b, s, uid, j, v)
     d["itens"][j] = v
     grava(b, "vagas", uid, d)
 
@@ -480,10 +601,14 @@ def salva_cand(b, uid, p):
         if v.get("trab", {}).pop(uid, None) is not None:
             grava(b, "vagas", dono, s["vagas"][dono])
         c = {"dono": dono, "em": ms, "msg": txt(n.get("msg", ""), 300), "st": "ativa"}
+        avisa(dono, "Novo candidato", f"{nome_trab(s, uid)} quer o turno {v['titulo']}, {quando(v)}.", f"/#m-{j}", f"c{j}{uid}")
     elif n == {"st": "desistiu"} and z in ("aguardando", "aprovado") and not c.get("entrada"):
         c["st"] = "desistiu"
+        if z == "aprovado":
+            avisa(dono, "Desistência no turno", f"{nome_trab(s, uid)} desistiu de {v['titulo']}, {quando(v)}. A posição está livre.", f"/#m-{j}", f"c{j}{uid}")
     elif set(n) == {"aceite"} and z == "aprovado" and not c.get("aceite") and v["st"] == "aberta":
         c["aceite"] = ms
+        avisa(dono, "Combinado aceito", f"{nome_trab(s, uid)} aceitou o combinado de {v['titulo']}, {quando(v)}.", f"/#m-{j}", f"c{j}{uid}")
         v["trab"][uid]["acW"] = {"nome": s["perfis"][uid].get("nome", ""), "cpf": ident(b, uid).get("cpf") or ""}
         grava(b, "vagas", dono, s["vagas"][dono])
     elif set(n) == {"recebido"} and z == "concluido" and not c.get("recebido") and v["trab"][uid].get("pagoEm"):
@@ -502,6 +627,41 @@ def salva_cand(b, uid, p):
         raise Erro("Esta ação não vale mais para este turno. Atualize a tela.")
     d["itens"][j] = c
     grava(b, "candidaturas", uid, d)
+
+
+# ---------------------------------------------------------------- conversa entre a empresa e o candidato
+CONVERSA = ("aguardando", "aprovado", "concluido")
+_vendo = {}  # quem está com a conversa aberta agora não precisa de aviso
+
+
+def abre_conversa(b, eu, x):
+    """Só existe conversa entre o dono da vaga e quem se candidatou a ela. Devolve (dono, vaga, trabalhador, outro, dados da vaga, pode escrever)."""
+    d, j, w = (txt(x.get(k, ""), 40) for k in ("d", "j", "w"))
+    v = le(b, "vagas", d).get("itens", {}).get(j)
+    s = {"candidaturas": {w: le(b, "candidaturas", w)}}
+    if d == w or eu not in (d, w) or not v or not ativo(s, d, j, w):
+        raise Erro("Esta conversa não existe.", 404)
+    outro = w if eu == d else d
+    o = b.execute("SELECT suspenso FROM usuarios WHERE id=?", (outro,)).fetchone()
+    pode = bool(o and not o[0]) and v["st"] != "cancelada" and situ(s, d, j, v, w) in CONVERSA and not bloq(b, d, w)
+    return d, j, w, outro, v, pode
+
+
+def mostra_conversa(b, eu, d, j, w, pode):
+    l = b.execute("SELECT id, de, texto, em FROM mensagens WHERE dono=? AND vaga=? AND trab=? ORDER BY id DESC LIMIT 200", (d, j, w)).fetchall()[::-1]
+    return {"pode": pode, "msgs": [{"id": m["id"], "eu": m["de"] == eu, "texto": m["texto"], "em": m["em"]} for m in l]}
+
+
+def nao_lidas(b, s, eu, fora):
+    """Conversas desta pessoa com a quantidade de mensagens novas."""
+    r = []
+    for x in b.execute("""SELECT m.dono d, m.vaga j, m.trab w, SUM(m.de<>? AND m.id>COALESCE(l.ate,0)) n FROM mensagens m
+        LEFT JOIN lidas l ON l.uid=? AND l.dono=m.dono AND l.vaga=m.vaga AND l.trab=m.trab
+        WHERE m.dono=? OR m.trab=? GROUP BY m.dono, m.vaga, m.trab""", (eu, eu, eu, eu)):
+        v = s["vagas"].get(x["d"], {}).get("itens", {}).get(x["j"])
+        some = (x["w"] if x["d"] == eu else x["d"]) in fora or not v or situ(s, x["d"], x["j"], v, x["w"]) in ("", "desistiu")
+        r.append(dict(x) | ({"n": 0} if some else {}))
+    return r
 
 
 # ---------------------------------------------------------------- o que cada pessoa pode ver
@@ -573,7 +733,8 @@ def estado(b, u):
     i = ident(b, eu) if eu else {}
     meu = {"cpf": f"***.{i['cpf'][3:6]}.{i['cpf'][6:9]}-**" if i.get("cpf") else "", "cnpj": i.get("cnpj") or "", "resp": i.get("resp") or "", "razao": i.get("razao") or "", "cnpjOk": bool(i.get("cnpj_ok")),
            "verif": i.get("verif", "nao"), "motivo": i.get("motivo", ""), "falta": bool(u and email_ligado() and not u["confirmado"])}
-    return {"S": r, "id": meu, "eu": eu, "email": u["email"] if u else None, "admin": bool(u and u["admin"]), "bloqueados": meus, "recupera": email_ligado()}
+    return {"S": r, "id": meu, "eu": eu, "email": u["email"] if u else None, "admin": bool(u and u["admin"]), "bloqueados": meus, "recupera": email_ligado(),
+            "push": VAPID_PUB, "conv": nao_lidas(b, s, eu, blk | susp) if eu else []}
 
 
 # ---------------------------------------------------------------- API
@@ -627,7 +788,10 @@ def api_entrar():
 
 @app.post("/api/sair")
 def api_sair():
-    corpo()
+    ep = corpo().get("endpoint")
+    if isinstance(ep, str) and session.get("uid"):  # quem sai para de receber avisos neste aparelho
+        with banco(True) as b:
+            b.execute("DELETE FROM push WHERE endpoint=? AND uid=?", (ep, session["uid"]))
     session.clear()
     return api_estado()
 
@@ -754,6 +918,72 @@ def api_salvar():
         return jsonify(estado(b, u))
 
 
+@app.post("/api/conversa")
+def api_conversa():
+    d = corpo()
+    with banco() as b:
+        eu = usuario(b)["id"]
+        limite("q" + eu, 120, 60)
+        a, j, w, _, _, pode = abre_conversa(b, eu, d)
+        r = mostra_conversa(b, eu, a, j, w, pode)
+        x = b.execute("SELECT ate FROM lidas WHERE uid=? AND dono=? AND vaga=? AND trab=?", (eu, a, j, w)).fetchone()
+        ate = x[0] if x else 0
+    if len(_vendo) > 20000:
+        _vendo.clear()
+    _vendo[(eu, a, j, w)] = time.time()
+    r["novas"] = any(not m["eu"] and m["id"] > ate for m in r["msgs"])
+    if r["novas"]:
+        with banco(True) as b:
+            usuario(b)  # a conta pode ter sido excluída entre a leitura e a gravação
+            b.execute("INSERT INTO lidas VALUES(?,?,?,?,?) ON CONFLICT(uid,dono,vaga,trab) DO UPDATE SET ate=max(ate, excluded.ate)", (eu, a, j, w, r["msgs"][-1]["id"]))
+    return jsonify(r)
+
+
+@app.post("/api/mensagem")
+def api_mensagem():
+    d = corpo()
+    with banco(True) as b:
+        eu = usuario(b)["id"]
+        a, j, w, outro, v, pode = abre_conversa(b, eu, d)
+        if not pode:
+            raise Erro("Esta conversa está encerrada.")
+        t = txt(d.get("texto", ""), 1000, "mensagem")
+        limite("t" + eu, 30, 60)
+        b.execute("INSERT INTO mensagens(dono,vaga,trab,de,texto,em) VALUES(?,?,?,?,?,?)", (a, j, w, eu, t, int(time.time() * 1000)))
+        if time.time() - _vendo.get((outro, a, j, w), 0) > 12:
+            s = {"perfis": {eu: le(b, "perfis", eu)}}
+            # o texto fica fora do aviso, porque ele aparece na tela bloqueada
+            avisa(outro, "Mensagem de " + (nome_emp(s, eu) if eu == a else nome_trab(s, eu)), f"Sobre o turno {v['titulo']}. Toque para ler.", f"/#c-{a}-{j}-{w}", f"m{j}{w}")
+        return jsonify(mostra_conversa(b, eu, a, j, w, pode))
+
+
+@app.post("/api/push")
+def api_push():
+    d = corpo()
+    with banco(True) as b:
+        u = usuario(b)
+        limite("p" + u["id"], 30, 600)
+        s = dic(d.get("sub"))
+        ep = s.get("endpoint")
+        if d.get("remover"):
+            b.execute("DELETE FROM push WHERE endpoint=? AND uid=?", (str(ep), u["id"]))
+            return jsonify(ok=True)
+        k = dic(s.get("keys"))
+        if not isinstance(ep, str) or len(ep) > 1000 or not PUSH_HOSTS.match(ep):
+            raise Erro("Este navegador não permite avisos.")
+        try:
+            p, a = (base64.urlsafe_b64decode(k.get(n, "") + "==") for n in ("p256dh", "auth"))
+        except (ValueError, TypeError):
+            raise Erro("Dados inválidos.")
+        if len(p) != 65 or p[0] != 4 or len(a) != 16:
+            raise Erro("Dados inválidos.")
+        ja = b.execute("SELECT vagas FROM push WHERE endpoint=? AND uid=?", (ep, u["id"])).fetchone()
+        vagas = int(d["vagas"]) if isinstance(d.get("vagas"), bool) else ja[0] if ja else 1
+        b.execute("INSERT OR REPLACE INTO push VALUES(?,?,?,?,?,?,?)", (ep, u["id"], u["versao"], k["p256dh"], k["auth"], vagas, time.time()))
+        b.execute("DELETE FROM push WHERE uid=? AND endpoint NOT IN (SELECT endpoint FROM push WHERE uid=? ORDER BY em DESC LIMIT 10)", (u["id"], u["id"]))
+        return jsonify(ok=True, vagas=bool(vagas))
+
+
 @app.post("/api/bloquear")
 def api_bloquear():
     d = corpo()
@@ -802,11 +1032,13 @@ def api_admin():
                 grava_ident(b, alvo, verif="ok" if a == "aprovar" else "recusado", motivo="" if a == "aprovar" else "A foto não permitiu confirmar seus dados. Envie outra, nítida e com o documento inteiro.", verif_em=hoje())
         limpa_docs(b)
         s = tudo(b)
+        # só a conversa entre quem denunciou e o denunciado, naquela vaga, e só enquanto a denúncia está aberta
+        conversa = lambda x: [{"quem": nome(m["de"]), "texto": m["texto"], "em": m["em"]} for m in b.execute("SELECT * FROM mensagens WHERE vaga=? AND ((dono=? AND trab=?) OR (dono=? AND trab=?)) ORDER BY id DESC LIMIT 50", (x["vaga"], x["de"], x["alvo"], x["alvo"], x["de"])).fetchall()[::-1]]
         nome = lambda i: (lambda p: p.get("emp", {}).get("nome") or p.get("nome") or "Conta sem nome")(s["perfis"].get(i, {}))
         sus = {x[0] for x in b.execute("SELECT id FROM usuarios WHERE suspenso=1")}
         fila = [{"uid": x["uid"], "nome": s["perfis"].get(x["uid"], {}).get("nome", ""), "emp": s["perfis"].get(x["uid"], {}).get("emp", {}).get("nome", "")} | {k: x[k] or "" for k in ("cpf", "nasc", "cnpj", "resp", "razao")} for x in b.execute("SELECT i.* FROM identidade i JOIN documentos d ON d.uid=i.uid ORDER BY d.em")]
         return jsonify(fila=fila, contas=b.execute("SELECT count(*) FROM usuarios").fetchone()[0], vagas=sum(len(x["itens"]) for x in s["vagas"].values()),
-                       denuncias=[dict(x) | {"nome": nome(x["alvo"]), "quem": nome(x["de"]), "titulo": s["vagas"].get(x["alvo"], {}).get("itens", {}).get(x["vaga"], {}).get("titulo", ""), "suspenso": x["alvo"] in sus} for x in b.execute("SELECT * FROM denuncias WHERE resolvida=0 ORDER BY id DESC LIMIT 200")])
+                       denuncias=[dict(x) | {"nome": nome(x["alvo"]), "quem": nome(x["de"]), "titulo": s["vagas"].get(x["alvo"], {}).get("itens", {}).get(x["vaga"], {}).get("titulo", ""), "suspenso": x["alvo"] in sus, "conversa": conversa(x)} for x in b.execute("SELECT * FROM denuncias WHERE resolvida=0 ORDER BY id DESC LIMIT 200").fetchall()])
 
 
 @app.post("/api/excluir")
@@ -831,6 +1063,9 @@ def api_excluir():
             grava(b, "perfis", uid, {"nome": "Conta excluída"} | ({"emp": {"nome": s["perfis"].get(uid, {}).get("emp", {}).get("nome", "Empresa")}} if v else {}))
         b.execute("DELETE FROM bloqueios WHERE de=? OR para=?", (uid, uid))
         b.execute("DELETE FROM denuncias WHERE de=?", (uid,))
+        b.execute("DELETE FROM push WHERE uid=?", (uid,))
+        b.execute("DELETE FROM mensagens WHERE dono=? OR trab=?", (uid, uid))
+        b.execute("DELETE FROM lidas WHERE uid=? OR dono=? OR trab=?", (uid, uid, uid))
         b.execute("DELETE FROM identidade WHERE uid=?", (uid,))
         b.execute("DELETE FROM documentos WHERE uid=?", (uid,))
         b.execute("DELETE FROM usuarios WHERE id=?", (uid,))

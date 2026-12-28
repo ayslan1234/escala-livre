@@ -11,6 +11,7 @@ O Escala Livre liga empresas que precisam de alguém por algumas horas a pessoas
 PARA QUEM TRABALHA
 • Busque turnos por cargo, cidade, área, valor e habilidade
 • Veja o valor, as horas e o endereço antes de se candidatar
+• Converse com a empresa pelo app e receba avisos no celular
 • Marque chegada e saída
 • Acompanhe o que recebeu e o que falta receber
 • Monte um currículo com as habilidades confirmadas em cada turno
@@ -19,6 +20,7 @@ PARA QUEM CONTRATA
 • Publique uma vaga com título, descrição, horas, valor e habilidades
 • Escolha o tipo de contratação: por agência, intermitente ou freela
 • Compare candidatos por habilidades, histórico e avaliação
+• Converse com os candidatos e receba avisos no celular
 • Tenha o combinado por escrito, com o aceite dos dois
 • Conclua o turno, avalie e guarde o recibo
 
@@ -33,9 +35,9 @@ Confira com sua versão final antes de enviar.
 | Pergunta | Resposta |
 |---|---|
 | O app coleta dados? | Sim |
-| Tipos | Nome, e-mail, telefone (opcional), endereço (da empresa), CPF e CNPJ, data de nascimento, foto de documento (opcional), ID do usuário, outras informações (currículo), conteúdo gerado pelo usuário (vagas, recados, avaliações) |
+| Tipos | Nome, e-mail, telefone (opcional), endereço (da empresa), CPF e CNPJ, data de nascimento, foto de documento (opcional), ID do usuário, identificador do aparelho para avisos (opcional), mensagens no app, outras informações (currículo), conteúdo gerado pelo usuário (vagas, recados, avaliações) |
 | Finalidade | Funcionalidade do app, gerenciamento da conta, prevenção de fraude e segurança |
-| Compartilha com terceiros? | Os dados aparecem para outros usuários por ação da própria pessoa (candidatura). Sem anúncios e sem venda |
+| Compartilha com terceiros? | Os dados aparecem para outros usuários por ação da própria pessoa (candidatura e conversa). Os avisos passam, cifrados, pelo serviço de notificação do aparelho. Sem anúncios e sem venda |
 | Criptografados em trânsito? | Sim, com HTTPS |
 | O usuário pode pedir exclusão? | Sim: no app e em https://SEU-DOMINIO/excluir-conta |
 

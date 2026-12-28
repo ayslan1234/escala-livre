@@ -86,13 +86,22 @@ Entre com a conta do `ADMIN_EMAIL` e abra **Admin**.
 
 O combinado e o recibo são modelos iniciais, sem revisão jurídica. Peça a revisão antes de abrir ao público.
 
+## 7. Conversa e avisos no celular
+
+- **Conversa:** só entre a empresa e quem se candidatou à vaga. Fecha se alguém bloquear, desistir ou for recusado, ou se a vaga for cancelada. Numa denúncia, a administração vê as mensagens daquela vaga entre os dois.
+- **Avisos:** cada pessoa liga em **Conta**. Precisa de HTTPS (ou `localhost`). No iPhone, só funciona com o app adicionado à Tela de Início.
+- **Turno novo:** avisa quem ligou os avisos, mora na cidade da vaga e tem uma das habilidades pedidas. Cada empresa dispara no máximo 10 por dia.
+- **Chave:** o servidor cria `push.pem` em `DADOS_DIR`. Guarde junto com o banco: sem ela, todos precisam ligar os avisos de novo. Preencha `CONTATO_EMAIL`, que é enviado aos serviços de notificação.
+- **App Android:** antes do `bubblewrap build`, confira `"enableNotifications": true` no `twa-manifest.json`.
+- **Hospedagem:** o envio usa tarefas em segundo plano e acesso a `fcm.googleapis.com`, `*.push.apple.com`, `updates.push.services.mozilla.com` e `*.notify.windows.com`. Confirme se a sua permite. Prefira Docker.
+
 ## O que o app não faz
 
 - Não processa pagamento. Ele registra o que foi pago por fora.
 - Não garante que não haverá ação trabalhista.
 - O CNPJ é conferido na BrasilAPI. Se ela estiver fora do ar, ou a empresa for muito nova, a vaga pode ser publicada e o CNPJ aparece como não conferido.
 - O CPF tem os dígitos conferidos, mas o app não consulta a Receita. Quem prova a identidade é o selo Verificado.
-- Não manda notificação no celular. A tela atualiza sozinha a cada 20 segundos enquanto está aberta.
+- Não manda aviso por SMS, WhatsApp ou e-mail. O aviso no celular depende de a pessoa ligar.
 - O banco em arquivo serve bem para uma cidade em fase de teste. Se crescer para milhares de vagas, migre para PostgreSQL.
 
 Os textos de privacidade e termos são um ponto de partida. Peça a revisão de um advogado, principalmente da parte trabalhista.
