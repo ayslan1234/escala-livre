@@ -1,6 +1,6 @@
 # Escala Livre
 
-App de vagas por turno: Flask + SQLite em `server.py`, interface em `static/index.html`. Leia o `README.md` primeiro.
+App de vagas por turno: Flask + SQLite em `server.py`, interface em `static/index.html`. Leia o `README.md` e o `conhecimento/README.md` primeiro.
 
 ## Regras
 

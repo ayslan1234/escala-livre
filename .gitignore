@@ -2,3 +2,4 @@ dados/
 __pycache__/
 .env
 *.db
+conhecimento/privado/
